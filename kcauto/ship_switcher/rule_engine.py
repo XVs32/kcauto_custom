@@ -28,7 +28,8 @@ by the ships behind them (the target fleet is compacted).
 
 Ship condition:  {"all":[..]} {"any":[..]} {"not":{..}} {"field":"morale","op":"<=","value":53}
   field: level morale damage ship_type ship_id production_id locked ringed name
-  damage values are DamageStateEnum member names (lower-case) or numbers; ship_id is Ship.api_id
+  damage / ship_type values are DamageStateEnum / ShipTypeEnum member names (case-insensitive) or numbers
+  ship_id is Ship.api_id (master ship id); ship_type supports only == != in not_in
   op   : < <= > >= == != in not_in
 Fleet condition: all/any/not, plus
                  {"fleet":"repairing_count","op":"<=","value":4}
@@ -41,6 +42,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Callable, Optional
 
 from kca_enums.damage_states import DamageStateEnum
+from kca_enums.ship_types import ShipTypeEnum
 
 if TYPE_CHECKING:  # type hints only; the engine reads Ship attributes by duck typing
     from ships.ship import Ship
@@ -105,14 +107,20 @@ class PlanContext:
 
 
 # ───────────────────────── condition compiler ─────────────────────────
-def _damage_value(v, path):
-    """A damage value is a DamageStateEnum member name (case-insensitive) or its numeric value."""
+# Fields whose values are written as enum member names (case-insensitive) or as numbers.
+FIELD_ENUMS = {"damage": DamageStateEnum, "ship_type": ShipTypeEnum}
+# Enums without a meaningful order only support these operators.
+EQUALITY_OPS = ("==", "!=", "in", "not_in")
+EQUALITY_ONLY_FIELDS = ("ship_type",)
+
+
+def _enum_value(enum_cls, v, path):
     if isinstance(v, str):
         try:
-            return DamageStateEnum[v.upper()].value
+            return enum_cls[v.upper()].value
         except KeyError:
-            valid = [m.name.lower() for m in DamageStateEnum]
-            raise RuleError(f"{path}: unknown damage state '{v}'; valid: {valid}")
+            valid = [m.name.lower() for m in enum_cls]
+            raise RuleError(f"{path}: unknown {enum_cls.__name__} member '{v}'; valid: {valid}")
     return int(v)
 
 
@@ -148,9 +156,12 @@ def compile_cond(node, fleet_level=False, path="$"):
         if fname not in FIELDS:
             raise RuleError(f"{path}: unknown field '{fname}'")
         fn, op, value = _cmp_parts(node, path)
-        if fname == "damage":
-            value = ([_damage_value(v, path) for v in value]
-                     if isinstance(value, list) else _damage_value(value, path))
+        if fname in EQUALITY_ONLY_FIELDS and op not in EQUALITY_OPS:
+            raise RuleError(f"{path}: field '{fname}' only supports {list(EQUALITY_OPS)}")
+        enum_cls = FIELD_ENUMS.get(fname)
+        if enum_cls is not None:
+            value = ([_enum_value(enum_cls, v, path) for v in value]
+                     if isinstance(value, list) else _enum_value(enum_cls, value, path))
         if op in ("in", "not_in") and not isinstance(value, list):
             raise RuleError(f"{path}: '{op}' needs a list value")
         getter = FIELDS[fname]
