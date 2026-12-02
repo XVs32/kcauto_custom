@@ -22,9 +22,7 @@ from ship_switcher.rule_engine import (
 )
 from util.logger import Log
 
-DEFAULT_RULES_FILE = "configs/ship_switcher_rules.json"
 MAX_SLOTS = 6
-
 
 class ShipSwitcherCore(object):
     ruleset = None
@@ -51,7 +49,7 @@ class ShipSwitcherCore(object):
         if not ss_cfg.enabled:
             return
         self._load_attempted = True
-        path = getattr(ss_cfg, "rules_file", DEFAULT_RULES_FILE)
+        path = getattr(ss_cfg, "rules_file", None)
         name = getattr(ss_cfg, "profile", None)
         try:
             self.ruleset = load_rules(path)
