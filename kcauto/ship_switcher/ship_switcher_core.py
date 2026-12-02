@@ -29,6 +29,7 @@ MAX_SLOTS = 6
 class ShipSwitcherCore(object):
     ruleset = None
     profile = None
+    _load_attempted = False
     current_page = 1
     DUMMY = -1  # kept for legacy callers
 
@@ -45,7 +46,11 @@ class ShipSwitcherCore(object):
     def reload_rules(self):
         """(Re)load the JSON rules. On error, log it and disable the switcher instead of crashing the bot."""
         self.ruleset = self.profile = None
+        self._load_attempted = False
         ss_cfg = cfg.config.ship_switcher
+        if not ss_cfg.enabled:
+            return
+        self._load_attempted = True
         path = getattr(ss_cfg, "rules_file", DEFAULT_RULES_FILE)
         name = getattr(ss_cfg, "profile", None)
         try:
@@ -76,7 +81,11 @@ class ShipSwitcherCore(object):
           {"slot_id": int, "ship": Ship | None (None = remove), "idx": -1 (remove) | None}
         An empty list means the fleet already satisfies the rules; nothing to do.
         """
-        if not cfg.config.ship_switcher.enabled or self.profile is None:
+        if not cfg.config.ship_switcher.enabled:
+            return []
+        if not self._load_attempted:  # enabled after startup: load the rules lazily
+            self.reload_rules()
+        if self.profile is None:
             return []
 
         ctx = self._build_context()
