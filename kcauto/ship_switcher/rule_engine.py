@@ -27,7 +27,8 @@ Slots not listed keep their current ship. A fleet cannot have holes: empty slots
 by the ships behind them (the target fleet is compacted).
 
 Ship condition:  {"all":[..]} {"any":[..]} {"not":{..}} {"field":"morale","op":"<=","value":53}
-  field: level morale damage ship_type sortno production_id locked ringed name
+  field: level morale damage ship_type ship_id production_id locked ringed name
+  damage values are DamageStateEnum member names (lower-case) or numbers; ship_id is Ship.api_id
   op   : < <= > >= == != in not_in
 Fleet condition: all/any/not, plus
                  {"fleet":"repairing_count","op":"<=","value":4}
@@ -37,33 +38,30 @@ import json
 import operator
 from dataclasses import dataclass, field as dc_field
 from enum import Enum
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
+
+from kca_enums.damage_states import DamageStateEnum
+
+if TYPE_CHECKING:  # type hints only; the engine reads Ship attributes by duck typing
+    from ships.ship import Ship
 
 
 class RuleError(ValueError):
     pass
 
 
-# !!! Verify these numbers against the real kca_enums.damage_states.DamageStateEnum !!!
-DAMAGE_NAMES = {
-    "healthy": 0,
-    "scratched": 1,
-    "light": 2,
-    "moderate": 3,
-    "heavy": 4,
-}
-
-
 def _plain(v):
     return v.value if isinstance(v, Enum) else v
 
 
+# Field name -> getter on a Ship. Ship.api_id is the master ship id (api_mst_ship.api_id, i.e.
+# "api_ship_id" in owned-ship data); it differs between remodel forms.
 FIELDS = {
     "level": lambda s: s.level,
     "morale": lambda s: s.morale,
     "damage": lambda s: _plain(s.damage),
     "ship_type": lambda s: _plain(s.ship_type),
-    "sortno": lambda s: s.sortno,
+    "ship_id": lambda s: s.api_id,
     "production_id": lambda s: s.production_id,
     "locked": lambda s: bool(s.locked),
     "ringed": lambda s: bool(s.ringed),
@@ -87,7 +85,7 @@ class PlanContext:
            ships of `fleet`, and must exclude ships in other fleets and ships under repair
     """
 
-    def __init__(self, fleet, pool, repairing_count):
+    def __init__(self, fleet: "list[Ship]", pool: "list[Ship]", repairing_count: int):
         self.fleet = list(fleet)
         self.pool = list(pool)
         self.repairing_count = repairing_count
@@ -108,10 +106,13 @@ class PlanContext:
 
 # ───────────────────────── condition compiler ─────────────────────────
 def _damage_value(v, path):
+    """A damage value is a DamageStateEnum member name (case-insensitive) or its numeric value."""
     if isinstance(v, str):
-        if v not in DAMAGE_NAMES:
-            raise RuleError(f"{path}: unknown damage name '{v}'")
-        return DAMAGE_NAMES[v]
+        try:
+            return DamageStateEnum[v.upper()].value
+        except KeyError:
+            valid = [m.name.lower() for m in DamageStateEnum]
+            raise RuleError(f"{path}: unknown damage state '{v}'; valid: {valid}")
     return int(v)
 
 
