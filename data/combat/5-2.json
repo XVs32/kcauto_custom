@@ -3,6 +3,7 @@
   "subworld": 2,
   "enemy_context": [
     "carriers",
+    "transports",
     "subs"
   ],
   "nodes": {
