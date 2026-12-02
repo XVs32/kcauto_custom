@@ -1,0 +1,145 @@
+{
+  "akashi_repair": [
+    {
+      "name": "with_nozaki",
+      "when": {
+        "all": [
+          {
+            "fleet": "repairing_count",
+            "op": "<=",
+            "value": 4
+          },
+          {
+            "fleet": "has_ship",
+            "from": "fleet",
+            "where": {
+              "field": "ship_id",
+              "op": "in",
+              "value": [
+                996,
+                1002
+              ]
+            }
+          }
+        ]
+      },
+      "slots": {
+        "1": {
+          "required": true,
+          "where": {
+            "field": "ship_id",
+            "op": "in",
+            "value": [
+              182,
+              187
+            ]
+          },
+          "order_by": [
+            {
+              "by": "production_id",
+              "order": "asc"
+            }
+          ]
+        },
+        "2": {
+          "from": "fleet",
+          "where": {
+            "field": "ship_id",
+            "op": "in",
+            "value": [
+              996,
+              1002
+            ]
+          },
+          "order_by": [
+            {
+              "by": "production_id",
+              "order": "asc"
+            }
+          ]
+        },
+        "3-6": {
+          "where": {
+            "field": "damage",
+            "op": "in",
+            "value": [
+              "minor",
+              "scratch"
+            ]
+          },
+          "prefer_current": true
+        }
+      }
+    },
+    {
+      "name": "default",
+      "slots": {
+        "1": {
+          "required": true,
+          "where": {
+            "field": "ship_id",
+            "op": "in",
+            "value": [
+              182,
+              187
+            ]
+          },
+          "order_by": [
+            {
+              "by": "production_id",
+              "order": "asc"
+            }
+          ]
+        },
+        "2-6": {
+          "where": {
+            "field": "damage",
+            "op": "in",
+            "value": [
+              "minor",
+              "scratch"
+            ]
+          },
+          "prefer_current": true
+        }
+      }
+    }
+  ],
+  "nozaki_shiny": [
+    {
+      "slots": {
+        "1": {
+          "required": true,
+          "where": {
+            "field": "ship_id",
+            "op": "in",
+            "value": [
+              996,
+              1002
+            ]
+          },
+          "order_by": [
+            {
+              "by": "production_id",
+              "order": "asc"
+            }
+          ]
+        },
+        "2-6": {
+          "where": {
+            "field": "morale",
+            "op": "<=",
+            "value": 53
+          },
+          "order_by": [
+            {
+              "by": "morale",
+              "order": "asc"
+            }
+          ],
+          "prefer_current": true
+        }
+      }
+    }
+  ]
+}
