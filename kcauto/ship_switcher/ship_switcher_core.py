@@ -21,6 +21,12 @@ from ship_switcher.rule_engine import (
     plan,
 )
 from util.logger import Log
+from pathlib import Path
+
+SHIP_SWITCHER_RULES = (
+    "configs/ship_switcher_rules.json",
+    "template/configs/ship_switcher_rules.json",
+)
 
 MAX_SLOTS = 6
 
@@ -42,19 +48,45 @@ class ShipSwitcherCore(object):
 
     # ───────────── rule loading ─────────────
     def reload_rules(self):
-        """(Re)load the JSON rules. On error, log it and disable the switcher instead of crashing the bot."""
+        """(Re)load Ship Switcher rules.
+
+        Load configs/ship_switcher_rules.json first.
+        Fall back to template/configs/ship_switcher_rules.json
+        when the user configuration does not exist.
+        On error, disable the switcher instead of crashing the bot.
+        """
         self.ruleset = self.profile = None
         self._load_attempted = False
+
         ss_cfg = cfg.config.ship_switcher
         if not ss_cfg.enabled:
             return
+
         self._load_attempted = True
-        path = getattr(ss_cfg, "rules_file", None)
         name = getattr(ss_cfg, "profile", None)
+
+        root = Path(__file__).resolve().parents[1]
+
+        path = next(
+            (
+                root / relative_path
+                for relative_path in SHIP_SWITCHER_RULES
+                if (root / relative_path).is_file()
+            ),
+            None,
+        )
+
+        if path is None:
+            Log.log_error("Ship Switcher rules file not found.")
+            return
+
         try:
             self.ruleset = load_rules(path)
             self.profile = self.ruleset.get(name)
-            Log.log_msg(f"Ship Switcher profile: {name}")
+
+            Log.log_msg(
+                f"Ship Switcher profile: {name} (rules: {path.relative_to(root)})"
+            )
         except (RuleError, OSError) as e:
             Log.log_error(f"Ship Switcher rules not loaded: {e}")
 
@@ -351,6 +383,5 @@ class ShipSwitcherCore(object):
             [shp.ships.ship_pool[s] for s in shp.ships.ship_pool],
             key=lambda ship: (ship.sort_id, ship.production_id),
         )
-
 
 ship_switcher = ShipSwitcherCore()
