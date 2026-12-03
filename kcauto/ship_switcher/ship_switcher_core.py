@@ -12,6 +12,7 @@ import ships.equipment_core as equ
 import ships.ships_core as shp
 from ships.ship import Ship
 import util.kca as kca_u
+from util.json_data import JsonData
 from constants import EXACT, NEAR_EXACT
 from ship_switcher.rule_engine import (
     PlanContext,
@@ -22,11 +23,6 @@ from ship_switcher.rule_engine import (
 )
 from util.logger import Log
 from pathlib import Path
-
-SHIP_SWITCHER_RULES = (
-    "configs/ship_switcher_rules.json",
-    "template/configs/ship_switcher_rules.json",
-)
 
 MAX_SLOTS = 6
 
@@ -67,27 +63,19 @@ class ShipSwitcherCore(object):
 
         root = Path(__file__).resolve().parents[1]
 
-        path = next(
-            (
-                root / relative_path
-                for relative_path in SHIP_SWITCHER_RULES
-                if (root / relative_path).is_file()
-            ),
-            None,
-        )
-
-        if path is None:
-            Log.log_error("Ship Switcher rules file not found.")
-            return
+        try:
+            data = JsonData.load_json("configs|ship_switcher_rules.json")
+        except FileNotFoundError:
+            Log.log_error("ship_switcher_rules.json not found, using default")
+            data = JsonData.load_json("template|configs|ship_switcher_rules.json")
+            JsonData.dump_json(data, "configs|ship_switcher_rules.json")
 
         try:
-            self.ruleset = load_rules(path)
+            # load_rules accepts either a Path or the already-parsed dict
+            self.ruleset = data
             self.profile = self.ruleset.get(name)
 
-            Log.log_msg(
-                f"Ship Switcher profile: {name} (rules: {path.relative_to(root)})"
-            )
-        except (RuleError, OSError) as e:
+        except (RuleError, OSError, ValueError) as e:
             Log.log_error(f"Ship Switcher rules not loaded: {e}")
 
     # ───────────── planning (pure logic, no GUI) ─────────────
