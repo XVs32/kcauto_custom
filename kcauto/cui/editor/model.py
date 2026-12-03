@@ -196,7 +196,7 @@ def describe(
     ]
     if forced_off:
         lines.append(
-            HelpLine(t("Akashi repair is off while combat is enabled"), "#6b7280")
+            HelpLine(t("Ship switcher is off while combat is enabled"), "#6b7280")
         )
     if ignored:
         lines.append(
@@ -250,8 +250,8 @@ def unknown_keys(values: Mapping[str, Any]) -> list[str]:
     return [k for k in values if k not in SCHEMA]
 
 
-# Fields the editor does not show directly (driven by another control, e.g. the Akashi repair switch)
-HIDDEN_KEYS = frozenset({"ship_switcher.slots"})
+# Fields the editor does not show directly (driven by another control). None at the moment.
+HIDDEN_KEYS: frozenset = frozenset()
 
 
 def module_keys(module: str, values: Mapping[str, Any]) -> list[str]:

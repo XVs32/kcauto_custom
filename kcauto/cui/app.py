@@ -316,17 +316,19 @@ class KcautoCui(App):
         for note in self.store.pop_forced():
             if note == "akashi":
                 self.notify(
-                    i18n.t("Akashi repair is off while combat is enabled"),
+                    i18n.t("Ship switcher is off while combat is enabled"),
                     severity="warning",
                     timeout=4,
                 )
             elif note == "combat_off":
                 self.notify(
                     i18n.t(
-                        "Combat is off: Akashi repair and passive repair were turned on"
+                        "Combat is off: ship switcher and passive repair were turned on"
                     ),
                     timeout=4,
                 )
+        for message in self.store.pop_migration_notes():  # a config upgrade done while loading
+            self.notify(message, severity="warning", timeout=8)
         values = self.store.as_dict()
         if key is None:
             for card in self._dash.query(ModuleCard):
