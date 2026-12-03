@@ -165,7 +165,7 @@ def _ship_switcher(v: Mapping[str, Any]) -> list[Line]:
     if state == "missing":
         return [(profile, "bold red"), ("not in the rules file", "red")]
     own = ssp.load().source == ssp.RULES_FILES[0]
-    return [(profile, "bold"), ("your rules" if own else "template rules", "dim")]
+    return [(profile, "bold"), ("", "dim")]
 
 
 def _event_reset(v: Mapping[str, Any]) -> list[Line]:
