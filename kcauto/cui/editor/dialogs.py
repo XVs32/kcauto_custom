@@ -38,6 +38,7 @@ from .widgets import (
     CycleBox,
     PickList,
     PresetGrid,
+    QuestBoard,
     Row,
     Wheel,
     WheelPicker,
@@ -89,6 +90,10 @@ class Dialog(ModalScreen):
         labels[0].focus()
         return True
 
+    def action_to_buttons(self) -> None:
+        """↓ in an input box with nothing below it: carry on to the OK / Cancel buttons."""
+        self.focus_buttons(self.focused)
+
     def return_from_buttons(self) -> None:
         target = self._before_buttons
         if target is None or not getattr(target, "is_attached", True):
@@ -99,6 +104,12 @@ class Dialog(ModalScreen):
 
     def on_pick_list_edge(self, event: PickList.Edge) -> None:
         if event.direction > 0:
+            event.stop()
+            self.focus_buttons(event.source)
+
+    def on_wheel_picker_leave(self, event: WheelPicker.Leave) -> None:
+        """→ past the last digit of a plain wheel goes on to the buttons (dialogs with presets override this)."""
+        if event.direction == "right":
             event.stop()
             self.focus_buttons(event.source)
 
@@ -200,6 +211,8 @@ class TextDialog(Dialog):
                 value="" if self.current is None else str(self.current), id="value"
             )
             yield _static("", classes="dlg-err", id="err")
+            if f.kind is not Kind.INT:
+                yield _static(t("Enter = OK · ↓ = buttons"), classes="dlg-meta")
             yield self.buttons(("OK", "ok"), ("Cancel", "cancel"))
 
     def on_mount(self) -> None:
@@ -230,6 +243,8 @@ class TextDialog(Dialog):
 
     def action_step(self, delta: int) -> None:
         if self.field.kind is not Kind.INT:
+            if delta < 0:  # ↓ has no other use for text: carry on to the buttons
+                self.focus_buttons(self.focused)
             return
         box = self.query_one(Input)
         value, error = self._parse(box.value)
@@ -336,8 +351,11 @@ class ListDialog(Dialog):
 
     # --- list -------------------------------------------------------------- #
     def action_focus_list(self) -> None:
-        if self.items and isinstance(self.focused, (Input,)):
-            self.query_one("#items", PickList).focus()
+        if isinstance(self.focused, (Input,)):
+            if self.items:
+                self.query_one("#items", PickList).focus()
+            else:
+                self.focus_buttons(self.focused)  # nothing to list: ↓ carries on to the buttons
 
     BINDINGS = [
         *Dialog.BINDINGS,
@@ -583,7 +601,8 @@ class PresetDialog(Dialog):
             yield from self.header(f.label, f.help)
             hint = self.hint or (
                 t(
-                    "Space toggles a preset; the order you pick is the order saved. Enter = OK."
+                    "Enter / Space ticks a preset; the order you pick is the order saved. "
+                    "↓ goes to the OK button."
                 )
                 if self.multi
                 else t("Arrows + Enter to choose. null = not used, 0 = unspecified.")
@@ -620,6 +639,10 @@ class PresetDialog(Dialog):
         event.stop()
         self.accept(self._result())
 
+    def on_preset_grid_leave(self, event: PresetGrid.Leave) -> None:
+        event.stop()
+        self.focus_buttons(event.source)
+
     def run_command(self, command: str) -> None:
         if command == "ok":
             self.accept(self._result())
@@ -651,7 +674,7 @@ class NumberDialog(Dialog):
     A single number returns an int; several numbers (recipe) return a list[int].
     """
 
-    HINT = "← →  digit    ↑ ↓  scroll    Enter  OK    Esc  cancel"
+    HINT = "← →  digit (past the last one: buttons)    ↑ ↓  scroll    Enter  OK"
     # several numbers (recipe) have two levels: pick a resource first, Enter goes in to adjust the number
     HINT_GROUP = "↑ ↓ ← →  choose    Enter  edit this one    Tab  next    Esc  cancel"
     HINT_DIGIT = "← →  digit    ↑ ↓  scroll    Enter  confirm    Esc  undo this one"
@@ -814,6 +837,10 @@ class NumberDialog(Dialog):
     def on_wheel_picker_leave(self, event: WheelPicker.Leave) -> None:
         """Wheel first level walked past the edge: side by side, ← goes to the preset list; stacked, ↑ goes to the preset list."""
         event.stop()
+        if event.direction == "right":
+            if not self.grouped:
+                self.focus_buttons(event.source)  # past the last digit: OK / Cancel
+            return
         if not self.recipe_presets:
             return
         if (event.direction == "left" and not self.stacked) or (
@@ -981,6 +1008,8 @@ class SchedulerDialog(Dialog):
     BINDINGS = [
         *Dialog.BINDINGS,
         Binding("o", "apply", show=False),
+        Binding("left", "switch(0)", show=False),
+        Binding("right", "switch(1)", show=False),
     ]
 
     def __init__(self, field: Field, items: Sequence[Any]) -> None:
@@ -1023,7 +1052,7 @@ class SchedulerDialog(Dialog):
                 )
             yield _static(note, classes="dlg-err", id="err")
             yield _static(
-                t("Space = on/off · Enter = set value · o = OK · Esc = cancel"),
+                t("← off · → on · Enter = set value · ↓ = buttons"),
                 classes="dlg-meta",
             )
             yield self.buttons(("OK", "ok"), ("Cancel", "cancel"))
@@ -1055,6 +1084,14 @@ class SchedulerDialog(Dialog):
     def on_pick_list_toggled(self, event: PickList.Toggled) -> None:
         event.stop()
         self.sched_on[event.index] = not self.sched_on[event.index]
+        self._redraw()
+
+    def action_switch(self, on: int) -> None:
+        """← = off, → = on for the rule under the cursor (Enter only sets its value, so the keys need a way to turn it off)."""
+        lst = self.query_one("#sched", PickList)
+        if self.focused is not lst:
+            return
+        self.sched_on[lst.cursor] = bool(on)
         self._redraw()
 
     def on_pick_list_chosen(self, event: PickList.Chosen) -> None:
@@ -1399,9 +1436,17 @@ class MapDialog(Dialog):
 
 # ---------------------------------------------------------------------- #
 class QuestDialog(Dialog):
-    """Quest checklist grouped by prefix (events first). A group header = fold / unfold; Space ticks a quest, Enter confirms."""
+    """Quest picker with two levels: category tabs (COM / PVP / EXP / FAC / SUP ...), then the frequency columns
+    (day / week / month / qtr / year / event) of the chosen category. Arrow keys + Enter are enough:
 
-    FIT = {"quests": (14, 14)}
+      tabs:    ← → choose the category · ↓ / Enter go into it · ↑ jump to the buttons
+      columns: ← → ↑ ↓ move · Enter ticks the quest · ↑ on the first row goes back to the tabs ·
+               ↓ below the last quest jumps to the buttons
+    Space ticks as well, ``a`` / ``n`` tick / untick the column; the mouse clicks tabs, quests and buttons.
+    """
+
+    HINT_TAB = "← →  category    ↓ / Enter  open    ↑  buttons"
+    HINT_GRID = "← → ↑ ↓  move    Enter  tick    ↑ at the top  categories"
 
     def __init__(
         self, field: Field, selected: Sequence[Any], catalog: Sequence[M.QuestInfo]
@@ -1410,109 +1455,63 @@ class QuestDialog(Dialog):
         self.field = field
         self.old = list(selected)
         self.chosen: set[str] = {str(s) for s in selected}
-        self.groups = M.group_quests(catalog, selected)
-        self.notes = {q.id: q.note for q in catalog}
-        self._row_ids: list[
-            tuple[str, Optional[str]]
-        ] = []  # (group, quest ID or None = header)
-        self.collapsed: set[str] = {g for g, _ in self.groups}  # all folded by default
-
-    BINDINGS = [
-        *Dialog.BINDINGS,
-        Binding("a", "group(1)", show=False),
-        Binding("n", "group(0)", show=False),
-    ]
+        self.tabs = M.quest_tabs(catalog, selected)
+        self.info = {q.id: q for q in catalog}
 
     def compose(self) -> ComposeResult:
-        with Vertical(classes="dlg"):
+        with Vertical(classes="dlg dlg-wide"):
             yield from self.header(self.field.label, self.field.help)
-            yield _static(
-                t(
-                    "Enter/click header = fold · Space = tick · a / n = all / none in group"
-                ),
-                classes="dlg-meta",
-            )
-            yield PickList(self._build_rows(), max_visible=14, id="quests")
+            yield _static(t(self.HINT_TAB), classes="dlg-meta", id="qhint")
+            yield QuestBoard(self.tabs, self.chosen, id="board")
+            yield _static("", classes="dlg-meta", id="qdesc")
             yield _static("", classes="dlg-meta", id="count")
             yield self.buttons(("OK", "ok"), ("Cancel", "cancel"))
 
-    def _build_rows(self) -> list[Row]:
-        rows, self._row_ids = [], []
-        for group, ids in self.groups:
-            n = sum(1 for i in ids if i in self.chosen)
-            fold = "▸" if group in self.collapsed else "▾"
-            rows.append(
-                Row(
-                    f"{fold} {M.quest_group_title(group)}  ({n}/{len(ids)})",
-                    toggle=True,
-                    style="bold #e5c07b",
-                )
-            )
-            self._row_ids.append((group, None))
-            if group in self.collapsed:
-                continue
-            for qid in ids:
-                note = self.notes.get(qid, "")
-                rows.append(
-                    Row(
-                        f"{qid:<8} {note}".rstrip(),
-                        checked=qid in self.chosen,
-                        toggle=True,
-                    )
-                )
-                self._row_ids.append((group, qid))
-        return rows
+    def on_mount(self) -> None:
+        self.query_one(QuestBoard).focus()
+        self._describe()
 
-    def _redraw(self) -> None:
-        lst = self.query_one("#quests", PickList)
-        lst.set_rows(self._build_rows(), lst.cursor)
+    def on_resize(self, event) -> None:
+        Dialog.on_resize(self, event)
+        self.query_one(QuestBoard).set_max_visible(min(10, event.size.height - 19))
+
+    def on_quest_board_changed(self, event: QuestBoard.Changed) -> None:
+        event.stop()
+        self._describe()
+
+    def on_quest_board_leave(self, event: QuestBoard.Leave) -> None:
+        event.stop()
+        self.focus_buttons(event.source)
+
+    def _describe(self) -> None:
+        """Description of the quest under the cursor (or of the category on the tab level), the hint and the counts."""
+        board = self.query_one(QuestBoard)
+        tab = board.current
+        lines = Text()
+        qid = board.current_id()
+        if qid is not None:
+            info = self.info.get(qid)
+            lines.append(qid, style="bold")
+            if info is not None and info.note:
+                lines.append("  " + info.note, style=DIM)
+            if info is not None and info.desc:
+                lines.append("\n" + info.desc, style="#c8ccd4")
+            elif info is None:
+                lines.append("  " + t("(not in quests.json)"), style=DIM)
+        elif tab is not None:
+            lines.append(f"{tab.label}  ", style=f"bold {tab.color}")
+            lines.append(t(tab.name), style=DIM)
+            lines.append(f"  {board.count_in(tab)}/{len(tab.ids)}", style=DIM)
+        self.query_one("#qdesc", Static).update(lines)
+        self.query_one("#qhint", Static).update(
+            Text(t(self.HINT_GRID if board.level == "grid" else self.HINT_TAB), style=DIM)
+        )
         self.query_one("#count", Static).update(
             Text(t("{n} selected", n=len(self.chosen)), style=DIM)
         )
 
-    def on_mount(self) -> None:
-        self.query_one("#quests", PickList).focus()
-        self._redraw()
-
-    def _group_ids(self, group: str) -> list[str]:
-        return next((ids for g, ids in self.groups if g == group), [])
-
-    def _set_group(self, group: str, on: bool) -> None:
-        for qid in self._group_ids(group):
-            (self.chosen.add if on else self.chosen.discard)(qid)
-
-    def on_pick_list_toggled(self, event: PickList.Toggled) -> None:
-        event.stop()
-        group, qid = self._row_ids[event.index]
-        if qid is None:
-            self._fold(group)
-            return
-        elif qid in self.chosen:
-            self.chosen.discard(qid)
-        else:
-            self.chosen.add(qid)
-        self._redraw()
-
-    def _fold(self, group: str) -> None:
-        self.collapsed.symmetric_difference_update({group})
-        self._redraw()
-
-    def action_group(self, on: int) -> None:
-        lst = self.query_one("#quests", PickList)
-        if 0 <= lst.cursor < len(self._row_ids):
-            self._set_group(self._row_ids[lst.cursor][0], bool(on))
-            self._redraw()
-
-    def on_pick_list_chosen(self, event: PickList.Chosen) -> None:
-        event.stop()
-        group, qid = self._row_ids[event.index]
-        if qid is None:
-            self._fold(group)
-        else:
-            self._finish()
-
     def _finish(self) -> None:
-        order = [q for _, ids in self.groups for q in ids if q in self.chosen]
+        order = [q for tab in self.tabs for q in tab.ids if q in self.chosen]
         self.accept(M.merge_selection(self.old, order))
 
     def run_command(self, command: str) -> None:
@@ -1594,6 +1593,8 @@ class JsonDialog(Dialog):
 class ValueDialog(Dialog):
     """Single-line text input (strings, decimals, key names). parse(text) → (value, error message)."""
 
+    BINDINGS = [*Dialog.BINDINGS, Binding("down", "to_buttons", show=False)]
+
     def __init__(
         self,
         title: str,
@@ -1611,6 +1612,7 @@ class ValueDialog(Dialog):
             yield from self.header(self.title_text, self.help_text)
             yield Input(value=self.initial, id="value")
             yield _static("", classes="dlg-err", id="err")
+            yield _static(t("Enter = OK · ↓ = buttons"), classes="dlg-meta")
             yield self.buttons(("OK", "ok"), ("Cancel", "cancel"))
 
     def on_mount(self) -> None:
@@ -1706,6 +1708,8 @@ class NewItemDialog(Dialog):
         event.stop()
         if event.direction < 0 and self.needs_key:
             self.query_one("#key", Input).focus()
+        elif event.direction > 0:
+            self.focus_buttons(event.source)
 
     def on_pick_list_chosen(self, event: PickList.Chosen) -> None:
         event.stop()
@@ -1763,7 +1767,13 @@ class TreeDialog(Dialog):
             yield _static("", classes="dlg-err", id="err")
             yield _static(t(self.HINT), classes="dlg-meta")
             yield self.buttons(
-                ("OK", "ok"), ("Add", "add"), ("Remove", "remove"), ("Cancel", "cancel")
+                ("OK", "ok"),
+                ("Add", "add"),
+                ("Remove", "remove"),
+                ("Rename", "rename"),
+                ("Type", "retype"),
+                ("JSON", "raw_json"),
+                ("Cancel", "cancel"),
             )
 
     def on_mount(self) -> None:
@@ -2017,6 +2027,12 @@ class TreeDialog(Dialog):
             self.action_add()
         elif command == "remove":
             self.action_remove()
+        elif command == "rename":
+            self.action_rename()
+        elif command == "retype":
+            self.action_retype()
+        elif command == "raw_json":
+            self.action_raw_json()
         else:
             super().run_command(command)
 
@@ -2060,6 +2076,11 @@ class DangerDialog(Dialog):
                 ActionLabel("Cancel", "no", hotkey="n"),
                 classes="dlg-buttons",
             )
+
+    def on_mount(self) -> None:
+        labels = list(self.query(ActionLabel))
+        if labels:
+            labels[-1].focus()  # Cancel: a stray Enter must not approve a dangerous change
 
     def action_answer(self, yes: int) -> None:
         self.dismiss(bool(yes))

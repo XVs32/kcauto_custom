@@ -60,9 +60,13 @@ class ConfirmQuit(ModalScreen[str]):
 
     "Save and quit" is the only way to save without applying (applying also restarts kcauto).
     dirty: there are unsaved changes; running: kcauto is still running (quitting stops it too).
+    Like the apply dialog: ↑ / ↓ select an option, Enter takes it, a click works too; ``s`` / ``d`` / Esc are shortcuts.
     """
 
     BINDINGS = [
+        Binding("up", "select(-1)", "Up", show=False),
+        Binding("down", "select(1)", "Down", show=False),
+        Binding("enter", "activate", "Select"),
         Binding("s", "choose('save')", "Save"),
         Binding("d", "choose('discard')", "Discard"),
         Binding("escape", "choose('cancel')", "Cancel"),
@@ -72,6 +76,16 @@ class ConfirmQuit(ModalScreen[str]):
         super().__init__()
         self.dirty = dirty
         self.running = running
+        # (key shown, label, choice)
+        self.options: list[tuple[str, str, str]] = []
+        if dirty:
+            self.options.append(("s", "Save and quit", "save"))
+            self.options.append(("d", "Discard changes and quit", "discard"))
+        else:
+            self.options.append(("d", "Stop kcauto and quit", "discard"))
+        self.options.append(("esc", "Cancel", "cancel"))
+        self.selected = 0
+        self._labels: list[ClickLabel] = []
 
     def compose(self) -> ComposeResult:
         body = Text()
@@ -82,19 +96,36 @@ class ConfirmQuit(ModalScreen[str]):
         if self.running:
             body.append("Quitting will also stop kcauto\n", style="#9aa0a6")
         body.append("\n")
-
-        options = []
-        if self.dirty:
-            options.append(("s", "Save and quit"))
-            options.append(("d", "Discard changes and quit"))
-        else:
-            options.append(("d", "Stop kcauto and quit"))
-        options.append(("esc", "Cancel"))
-        for key, desc in options:
-            body.append(f" {key} ", style="bold #0f1115 on #e5c07b")
-            body.append(f" {desc}\n")
         with Vertical(id="quit-dialog"):
             yield Static(body)
+            self._labels = [
+                ClickLabel(self._option_text(n), choice)
+                for n, (_, _, choice) in enumerate(self.options)
+            ]
+            yield from self._labels
+            yield Static(Text("\n↑↓ select   enter confirm", style="#6b7280"))
+
+    def _option_text(self, index: int) -> Text:
+        key, label, _ = self.options[index]
+        line = Text(no_wrap=True)
+        if index == self.selected:
+            line.append(f" ▶ {label:<26}", style="bold #0f1115 on #e5c07b")
+            line.append(f" {key:>4} ", style="#0f1115 on #e5c07b")
+        else:
+            line.append(f"   {label:<26}")
+            line.append(f" {key:>4} ", style="#6b7280")
+        return line
+
+    def _refresh_options(self) -> None:
+        for n, label in enumerate(self._labels):
+            label.update(self._option_text(n))
+
+    def action_select(self, step: int) -> None:
+        self.selected = max(0, min(len(self.options) - 1, self.selected + step))
+        self._refresh_options()
+
+    def action_activate(self) -> None:
+        self.action_choose(self.options[self.selected][2])
 
     def action_choose(self, choice: str) -> None:
         if choice == "save" and not self.dirty:
@@ -419,18 +450,25 @@ class KcautoCui(App):
         columns = self.layout_plan.columns if self.layout_plan else 2
         target_index = move_index(index, dx, dy, columns=columns)
         if target_index == index and self._log_in_direction(dx, dy):
-            self._dash.query_one(
-                LogBox
-            ).focus()  # walked past the edge toward the log → enter the log
+            # walked past the edge toward the log → enter the log (a hidden log is shown full screen)
+            if self.layout_plan is not None and self.layout_plan.log == LOG_HIDDEN:
+                self._reveal_log()
+            else:
+                self._dash.query_one(LogBox).focus()
             return
         self.action_focus_card(CARDS[target_index].module)
 
     def _log_in_direction(self, dx: int, dy: int) -> bool:
-        """Log on the right: walk right into it; log below: walk down into it; cannot enter when hidden."""
+        """Log on the right: walk right into it; log below: walk down into it; log hidden: walking down
+        past the last box shows it full screen (so the keyboard can always reach it, and with it apply)."""
         plan = self.layout_plan
         if plan is None:
             return False
-        return (plan.log == LOG_RIGHT and dx > 0) or (plan.log == LOG_BOTTOM and dy > 0)
+        return (
+            (plan.log == LOG_RIGHT and dx > 0)
+            or (plan.log == LOG_BOTTOM and dy > 0)
+            or (plan.log == LOG_HIDDEN and dy > 0)
+        )
 
     def log_arrow(self, dx: int, dy: int, at_top: bool) -> bool:
         """Arrow keys while the log has focus. Returns True = left the log (do not scroll).

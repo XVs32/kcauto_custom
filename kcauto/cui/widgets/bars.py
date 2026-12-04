@@ -30,6 +30,7 @@ def dashboard_hints(
         (k.display("toggle"), "toggle"),
         (k.display("debug"), "debug"),
         ("enter", "edit"),
+        ("log ⏎", "apply"),
         (k.display("language"), "lang"),
         (k.display("quit"), "quit"),
     )
@@ -45,7 +46,7 @@ STATE_STYLES = {
 
 
 # When a line does not fit, drop in this order (least important first)
-HINT_DROP_ORDER = ("lang", "debug", "toggle", "move", "pause", "edit")
+HINT_DROP_ORDER = ("lang", "debug", "toggle", "move", "pause", "apply", "edit")
 STATUS_DROP_ORDER = ("title", "mode", "spark", "mem", "uptime", "cpu", "debug")
 
 

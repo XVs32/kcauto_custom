@@ -43,6 +43,7 @@ from ..store import ConfigStore
 from . import model as M
 from . import narrow as N
 from . import noro6
+from .widgets import ActionLabel
 from .dialogs import (
     ChoiceDialog,
     DangerDialog,
@@ -209,6 +210,35 @@ class ModuleList(Widget, can_focus=True):
             if i < len(M.MODULE_ENTRIES) - 1:
                 text.append("\n")
         return text
+
+
+class BackLabel(ActionLabel):
+    """Narrow windows only (the module list with its ``..`` row is hidden): a one-row "‹ back" button above the module
+    switcher, so the keyboard and the mouse can both leave the editor.
+
+    ↑ on the first field row moves here; Enter / click = leave, ↓ = back to the fields, ← → = previous / next module.
+    """
+
+    BINDINGS = [
+        Binding("enter,space", "press", show=False),
+        Binding("left", "step(-1)", show=False),
+        Binding("right", "step(1)", show=False),
+        Binding("down", "to_rows", show=False),
+        Binding("up", "stay", show=False),
+    ]
+
+    def __init__(self) -> None:
+        super().__init__(t("‹ back"), "back")
+        self.id = "ed-back"
+
+    def action_step(self, delta: int) -> None:
+        self.screen.action_module(delta)
+
+    def action_to_rows(self) -> None:
+        self.screen._focus_first_row()
+
+    def action_stay(self) -> None:
+        pass
 
 
 class ModuleTabs(Widget):
@@ -521,6 +551,7 @@ class EditorScreen(Screen):
     # ------------------------------------------------------------------ #
     def compose(self) -> ComposeResult:
         yield Static(id="ed-top")
+        yield BackLabel()
         yield ModuleTabs(id="ed-tabs")
         with Horizontal(id="ed-body"):
             with Vertical(id="ed-left"):
@@ -625,6 +656,12 @@ class EditorScreen(Screen):
     def _module_back(self) -> None:
         self.action_close()  # same as Esc
 
+    @on(ActionLabel.Clicked)
+    def _back_pressed(self, event: ActionLabel.Clicked) -> None:
+        event.stop()
+        if event.command == "back":
+            self.action_close()
+
     def action_goto_module(self, module: str) -> None:
         if self._edit_row is not None:
             return  # while editing, press Enter to confirm or Esc to cancel first
@@ -662,6 +699,9 @@ class EditorScreen(Screen):
         current = (
             rows.index(focused) if focused in rows else (-1 if delta > 0 else len(rows))
         )
+        if delta < 0 and current == 0 and self.has_class("narrow"):
+            self.query_one(BackLabel).focus()  # no ".." row in a narrow window: ↑ goes to the back button
+            return
         target = min(max(current + delta, 0), len(rows) - 1)
         rows[target].focus()
         if target == 0:
@@ -992,7 +1032,7 @@ class EditorScreen(Screen):
                     value,
                     multi=True,
                     tokens=("1", "2", "3"),
-                    hint=t("Space toggles a group · Enter = OK"),
+                    hint=t("Enter / Space ticks a group · ↓ goes to the OK button"),
                 ),
                 done,
             )
