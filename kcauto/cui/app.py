@@ -306,6 +306,39 @@ class KcautoCui(App):
     def on_resize(self, event: events.Resize) -> None:
         self._apply_layout(event.size.width, event.size.height)
 
+    # ------------------------------------------------------------------ #
+    # mouse: left button = confirm (the widgets handle it), right button = cancel / previous page
+    # ------------------------------------------------------------------ #
+    async def on_event(self, event: events.Event) -> None:
+        """Right button: do what Esc does on the top screen, and swallow the press and the release so that no
+        widget sees them as a (left) click."""
+        if isinstance(event, (events.MouseDown, events.MouseUp)) and (
+            getattr(event, "button", 1) == 3
+        ):
+            if isinstance(event, events.MouseDown):
+                self._right_click()
+            return
+        await super().on_event(event)
+
+    def _right_click(self) -> None:
+        """The same as Esc: a dialog is cancelled, the editor goes back one level (first it drops an edit in progress),
+        on the dashboard the log is left."""
+        try:
+            screen = self.screen
+        except Exception:  # noqa: BLE001  (no screen yet / any more)
+            return
+        if len(self.screen_stack) > 1:
+            if isinstance(screen, ConfirmApply):
+                screen.action_choose("no")
+            elif isinstance(screen, ConfirmQuit):
+                screen.action_choose("cancel")
+            elif hasattr(screen, "action_close"):  # EditorScreen
+                screen.action_close()
+            elif hasattr(screen, "action_cancel"):  # every editor dialog
+                screen.action_cancel()
+        else:
+            self.action_leave_log()
+
     @on(events.DescendantFocus)
     def _remember_card(self, event: events.DescendantFocus) -> None:
         if isinstance(event.widget, ModuleCard):
