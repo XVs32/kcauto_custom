@@ -43,7 +43,6 @@ from ..store import ConfigStore
 from . import model as M
 from . import narrow as N
 from . import noro6
-from .widgets import ActionLabel
 from .dialogs import (
     ChoiceDialog,
     DangerDialog,
@@ -212,45 +211,31 @@ class ModuleList(Widget, can_focus=True):
         return text
 
 
-class BackLabel(ActionLabel):
-    """Narrow windows only (the module list with its ``..`` row is hidden): a one-row "‹ back" button above the module
-    switcher, so the keyboard and the mouse can both leave the editor.
+class ModuleTabs(Widget, can_focus=True):
+    """One-row switcher that replaces the module list on the left in narrow windows: ‹ previous  [ current ]  next ›.
 
-    ↑ on the first field row moves here; Enter / click = leave, ↓ = back to the fields, ← → = previous / next module.
+    The first entry is ``..`` (like the first row of the module list), placed before the first module; choosing it
+    leaves the editor, exactly like Esc. Click the left third = previous entry, the right third = next; a click on the
+    visible ``..`` neighbour leaves at once, and a click on the middle while ``..`` is the current entry does too.
+    On the keyboard ← → step through the entries (also with [ ] and the module shortcuts); on ``..`` Enter leaves
+    and ↓ goes back to the fields. ↑ on the first field row moves onto ``..``.
     """
 
     BINDINGS = [
         Binding("enter,space", "press", show=False),
-        Binding("left", "step(-1)", show=False),
-        Binding("right", "step(1)", show=False),
-        Binding("down", "to_rows", show=False),
-        Binding("up", "stay", show=False),
+        Binding("up,pageup,home", "stay", show=False),
     ]
-
-    def __init__(self) -> None:
-        super().__init__(t("‹ back"), "back")
-        self.id = "ed-back"
-
-    def action_step(self, delta: int) -> None:
-        self.screen.action_module(delta)
-
-    def action_to_rows(self) -> None:
-        self.screen._focus_first_row()
-
-    def action_stay(self) -> None:
-        pass
-
-
-class ModuleTabs(Widget):
-    """One-row switcher that replaces the module list on the left in narrow windows: ‹ previous  [ current ]  next ›.
-
-    Click the left third = previous module, the right third = next; on the keyboard use [ ] or the module shortcuts.
-    """
 
     class Step(Message):
         def __init__(self, delta: int) -> None:
             super().__init__()
             self.delta = delta
+
+    class Back(Message):
+        """The ``..`` entry was pressed or clicked."""
+
+    PARENT_LABEL = ".."
+    PARENT_COLOR = "#9aa0a6"
 
     ROLE_STYLE = {
         "arrow": "bold #e5c07b",
@@ -262,21 +247,57 @@ class ModuleTabs(Widget):
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self.index = 0
+        self.at_parent = False  # the ".." entry is the current one
+
+    def action_stay(self) -> None:
+        pass
+
+    def action_press(self) -> None:
+        if self.at_parent:
+            self.post_message(self.Back())
+        else:
+            focus_rows = getattr(self.screen, "_focus_first_row", None)
+            if focus_rows is not None:
+                focus_rows()
 
     def on_click(self, event: events.Click) -> None:
         event.stop()
         delta = N.tabs_step(event.x, max(self.size.width, 1))
-        if delta:
+        if delta == 0:
+            if self.at_parent:
+                self.post_message(self.Back())
+            return
+        count = len(M.MODULE_ENTRIES)
+        position = -1 if self.at_parent else self.index  # -1 = ".."
+        target = position + delta
+        if target < -1:
+            target = count - 1
+        elif target > count - 1:
+            target = -1
+        if target == -1:
+            self.post_message(self.Back())  # one click on ".." leaves, like clicking the ".." row
+        else:
             self.post_message(self.Step(delta))
+
+    def on_focus(self) -> None:
+        self.refresh()
+
+    def on_blur(self) -> None:
+        self.refresh()
 
     def render(self) -> Text:
         width = max(self.size.width, 20)
-        labels = [e.label for e in M.MODULE_ENTRIES]
-        segments = N.tabs_centered(labels, self.index, width)
-        color = M.MODULE_ENTRIES[self.index].color
+        labels = [self.PARENT_LABEL, *(e.label for e in M.MODULE_ENTRIES)]
+        current = 0 if self.at_parent else self.index + 1
+        segments = N.tabs_centered(labels, current, width)
+        color = (
+            self.PARENT_COLOR if self.at_parent else M.MODULE_ENTRIES[self.index].color
+        )
         text = Text(no_wrap=True, overflow="ellipsis")
         for piece, role in segments:
             style = f"bold {color}" if role == "current" else self.ROLE_STYLE[role]
+            if role == "current" and self.has_focus:
+                style += " underline"
             text.append(piece, style=style)
         return text
 
@@ -329,6 +350,9 @@ class FieldRow(Widget, can_focus=True):
         event.stop()
         self.focus()
         if M.adjustable(self.field):
+            if self.field.kind is Kind.BOOL:  # a switch: one click flips it, no select / edit / confirm steps
+                self.post_message(self.Adjust(self, 1))
+                return
             if self.in_edit:
                 if self._arrows_at_down and self._zones is not None:
                     hit = N.arrow_hit(self._zones, event.x, event.y)
@@ -551,7 +575,6 @@ class EditorScreen(Screen):
     # ------------------------------------------------------------------ #
     def compose(self) -> ComposeResult:
         yield Static(id="ed-top")
-        yield BackLabel()
         yield ModuleTabs(id="ed-tabs")
         with Horizontal(id="ed-body"):
             with Vertical(id="ed-left"):
@@ -600,6 +623,11 @@ class EditorScreen(Screen):
         width = event.size.width
         self.set_class(width < N.NARROW_WIDTH, "narrow")
         self.set_class(width < N.COMPACT_WIDTH, "compact")
+        tabs = self.query_one(ModuleTabs)
+        if width >= N.NARROW_WIDTH and tabs.at_parent:
+            tabs.at_parent = False  # the ".." tab only exists in narrow windows
+            tabs.refresh()
+            self._focus_first_row()
         self._refresh_hints()
         self._refresh_top()
 
@@ -629,6 +657,7 @@ class EditorScreen(Screen):
         modules.refresh()
         tabs = self.query_one(ModuleTabs)
         tabs.index = index
+        tabs.at_parent = False
         tabs.refresh()
         self._refresh_top()
         rows = self._field_rows()
@@ -656,11 +685,9 @@ class EditorScreen(Screen):
     def _module_back(self) -> None:
         self.action_close()  # same as Esc
 
-    @on(ActionLabel.Clicked)
-    def _back_pressed(self, event: ActionLabel.Clicked) -> None:
-        event.stop()
-        if event.command == "back":
-            self.action_close()
+    @on(ModuleTabs.Back)
+    def _tabs_back(self) -> None:
+        self.action_close()  # the ".." tab, same as the ".." row of the module list
 
     def action_goto_module(self, module: str) -> None:
         if self._edit_row is not None:
@@ -672,10 +699,27 @@ class EditorScreen(Screen):
     def action_module(self, delta: int) -> None:
         if self._edit_row is not None:
             return
-        new = (self.index + delta) % len(M.MODULE_ENTRIES)
+        count = len(M.MODULE_ENTRIES)
+        tabs = self.query_one(ModuleTabs)
+        lowest = -1 if self.has_class("narrow") else 0  # -1 = the ".." entry of the narrow switcher
+        new = (-1 if tabs.at_parent else self.index) + delta
+        if new < lowest:
+            new = count - 1
+        elif new > count - 1:
+            new = lowest
+        if new == -1:
+            self._select_parent()
+            return
         self._show_module(new)
-        if isinstance(self.focused, FieldRow):
+        if isinstance(self.focused, (FieldRow, ModuleTabs)):
             self._focus_first_row()
+
+    def _select_parent(self) -> None:
+        """Narrow windows: make ".." the current entry of the switcher and give it the focus (Enter leaves)."""
+        tabs = self.query_one(ModuleTabs)
+        tabs.at_parent = True
+        tabs.refresh()
+        tabs.focus()
 
     def action_horizontal(self, direction: int) -> None:
         if self._edit_row is not None:  # second level: ← → change this row's value
@@ -700,7 +744,7 @@ class EditorScreen(Screen):
             rows.index(focused) if focused in rows else (-1 if delta > 0 else len(rows))
         )
         if delta < 0 and current == 0 and self.has_class("narrow"):
-            self.query_one(BackLabel).focus()  # no ".." row in a narrow window: ↑ goes to the back button
+            self._select_parent()  # no ".." row in a narrow window: ↑ goes to the ".." tab
             return
         target = min(max(current + delta, 0), len(rows) - 1)
         rows[target].focus()
@@ -714,6 +758,10 @@ class EditorScreen(Screen):
                 confirm=True
             )  # clicking elsewhere = confirm and leave editing
         if isinstance(event.widget, FieldRow):
+            tabs = self.query_one(ModuleTabs)
+            if tabs.at_parent:
+                tabs.at_parent = False
+                tabs.refresh()
             self._update_help(event.widget)
 
     # ------------------------------------------------------------------ #

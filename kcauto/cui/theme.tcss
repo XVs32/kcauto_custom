@@ -388,15 +388,6 @@ EditorScreen.narrow ModuleTabs {
     display: block;
 }
 
-/* "‹ back" button: only in narrow windows, where the module list (and its ".." row) is hidden */
-#ed-back {
-    display: none;
-}
-
-EditorScreen.narrow #ed-back {
-    display: block;
-}
-
 /* < 50 columns: every field takes two lines (label / value) */
 EditorScreen.compact FieldRow {
     height: 2;
