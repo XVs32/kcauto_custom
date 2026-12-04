@@ -32,8 +32,10 @@ Ship condition:  {"all":[..]} {"any":[..]} {"not":{..}} {"field":"morale","op":"
   ship_id is Ship.api_id (master ship id); ship_type supports only == != in not_in
   op   : < <= > >= == != in not_in
 Fleet condition: all/any/not, plus
-                 {"fleet":"repairing_count","op":"<=","value":4}
+                 {"fleet":"repairing_count","op":"<=","value":4}      ships in the repair docks
                  {"fleet":"has_ship","from":"fleet","where":<ship condition>}
+                 {"fleet":"count","from":"any","where":<ship condition>,"op":"<=","value":4}
+                                                                      how many selectable ships match
 """
 import json
 import operator
@@ -180,6 +182,13 @@ def compile_cond(node, fleet_level=False, path="$"):
                 raise RuleError(f"{path}: bad 'from' '{src}'")
             where = compile_cond(node.get("where", {"all": []}), False, f"{path}.where")
             return lambda c, s: any(where(c, x) for x in c.candidates(src))
+        if metric == "count":
+            fn, _, value = _cmp_parts(node, path)
+            src = node.get("from", "any")
+            if src not in SOURCES:
+                raise RuleError(f"{path}: bad 'from' '{src}'")
+            where = compile_cond(node.get("where", {"all": []}), False, f"{path}.where")
+            return lambda c, s: fn(sum(1 for x in c.candidates(src) if where(c, x)), value)
         raise RuleError(f"{path}: unknown fleet metric '{metric}'")
 
     raise RuleError(f"{path}: unrecognised condition {sorted(node)}")
