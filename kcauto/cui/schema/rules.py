@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from ..i18n import t
+from . import ship_switcher_profiles
 from .fields import COMBINED_FLEET_MODES, SCHEMA
 
 ERROR = "error"
@@ -125,6 +126,38 @@ def validate_cross(values: Mapping[str, Any]) -> list[Issue]:
                 ),
             )
         )
+
+    # Ship switcher: the selected profile must exist in the rules file
+    if get("ship_switcher.enabled") is True:
+        profiles = ship_switcher_profiles.load()
+        if profiles.source is None:
+            issues.append(
+                Issue(
+                    ERROR,
+                    ("ship_switcher.enabled",),
+                    t(
+                        "Ship switcher rules file not found ({files})",
+                        files=t(", ").join(ship_switcher_profiles.RULES_FILES),
+                    ),
+                )
+            )
+        elif profiles.error:
+            issues.append(Issue(ERROR, ("ship_switcher.profile",), profiles.error))
+        else:
+            profile = get("ship_switcher.profile")
+            if isinstance(profile, str) and profile and profile not in profiles.names:
+                issues.append(
+                    Issue(
+                        ERROR,
+                        ("ship_switcher.profile",),
+                        t(
+                            "Profile {name} is not in {file}; available: {names}",
+                            name=profile,
+                            file=profiles.source,
+                            names=t(", ").join(profiles.names),
+                        ),
+                    )
+                )
 
     return issues
 

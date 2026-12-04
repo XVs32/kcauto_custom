@@ -18,13 +18,16 @@ from ship_switcher.rule_engine import (
     PlanContext,
     RuleError,
     diff,
-    load_rules,
+    parse_rules,
     plan,
 )
 from util.logger import Log
-from pathlib import Path
 
 MAX_SLOTS = 6
+
+# JsonData paths ('|' separates the folders)
+RULES_FILE = "configs|ship_switcher_rules.json"
+TEMPLATE_RULES_FILE = "template|configs|ship_switcher_rules.json"
 
 class ShipSwitcherCore(object):
     ruleset = None
@@ -46,9 +49,9 @@ class ShipSwitcherCore(object):
     def reload_rules(self):
         """(Re)load Ship Switcher rules.
 
-        Load configs/ship_switcher_rules.json first.
-        Fall back to template/configs/ship_switcher_rules.json
-        when the user configuration does not exist.
+        Load configs/ship_switcher_rules.json. When it does not exist, create it from
+        template/configs/ship_switcher_rules.json first, so later official updates to the
+        template never touch the user's file.
         On error, disable the switcher instead of crashing the bot.
         """
         self.ruleset = self.profile = None
@@ -61,21 +64,19 @@ class ShipSwitcherCore(object):
         self._load_attempted = True
         name = getattr(ss_cfg, "profile", None)
 
-        root = Path(__file__).resolve().parents[1]
-
         try:
-            data = JsonData.load_json("configs|ship_switcher_rules.json")
-        except FileNotFoundError:
-            Log.log_error("ship_switcher_rules.json not found, using default")
-            data = JsonData.load_json("template|configs|ship_switcher_rules.json")
-            JsonData.dump_json(data, "configs|ship_switcher_rules.json")
+            try:
+                data = JsonData.load_json(RULES_FILE)
+            except FileNotFoundError:
+                Log.log_warn("ship_switcher_rules.json not found, creating it from the template.")
+                data = JsonData.load_json(TEMPLATE_RULES_FILE)
+                JsonData.dump_json(data, RULES_FILE)
 
-        try:
-            # load_rules accepts either a Path or the already-parsed dict
-            self.ruleset = data
+            self.ruleset = parse_rules(data)
             self.profile = self.ruleset.get(name)
-
+            Log.log_msg(f"Ship Switcher profile: {name}")
         except (RuleError, OSError, ValueError) as e:
+            self.ruleset = self.profile = None
             Log.log_error(f"Ship Switcher rules not loaded: {e}")
 
     # ───────────── planning (pure logic, no GUI) ─────────────

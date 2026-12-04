@@ -25,7 +25,7 @@ from textual.screen import Screen
 from textual.widget import Widget
 from textual.widgets import Static
 
-from .. import akashi, keymap
+from .. import keymap
 from ..i18n import t
 from ..modules import CARD_BY_MODULE, split_hotkey
 from ..schema import (
@@ -37,6 +37,7 @@ from ..schema import (
     groups_of,
     ignored_by_override,
 )
+from ..schema import ship_switcher_profiles as ssp
 from ..layout import fit_segments
 from ..store import ConfigStore
 from . import model as M
@@ -326,7 +327,7 @@ class FieldRow(Widget, can_focus=True):
         label_w, value_w = N.row_columns(width, compact)
         label = field.label if field else self.key
         ignored = ignored_by_override(self.key, self.store.get(OVERRIDE_KEY))
-        forced = self.key == akashi.ENABLED_KEY and akashi.forced_off(
+        forced = self.key == ssp.ENABLED_KEY and ssp.forced_off(
             self.store.as_dict()
         )
         ignored = ignored or forced
@@ -754,8 +755,8 @@ class EditorScreen(Screen):
                 issues,
                 changed=changed,
                 ignored=ignored_by_override(key, self.store.get(OVERRIDE_KEY)),
-                forced_off=key == akashi.ENABLED_KEY
-                and akashi.forced_off(self.store.as_dict()),
+                forced_off=key == ssp.ENABLED_KEY
+                and ssp.forced_off(self.store.as_dict()),
             )
             for i, line in enumerate(lines):
                 text.append(line.text, style=line.style or None)
