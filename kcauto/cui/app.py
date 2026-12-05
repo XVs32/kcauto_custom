@@ -29,6 +29,7 @@ from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
+from textual.widget import Widget
 from textual.widgets import Static
 
 from . import i18n, keymap, prefs
@@ -145,6 +146,9 @@ class ClickLabel(Static):
         self.screen.action_choose(self.choice)
 
 
+Widget.ALLOW_SELECT = False  # per-widget default too (older Textual versions ignore only the app-level switch)
+
+
 class ConfirmApply(ModalScreen[bool]):
     """Asked before the config is saved and kcauto is (re)started. Returns True to go ahead.
 
@@ -209,6 +213,10 @@ _KEYS = keymap.active()  # loaded once at start-up (see keymap.py)
 
 
 class KcautoCui(App):
+
+    # Nothing on screen may be selected by dragging / double clicking (a plain click used to highlight text all
+    # the time); the log box has its own selection, see widgets/logbox.py.
+    ALLOW_SELECT = False
     CSS_PATH = "theme.tcss"
     TITLE = "kcauto_custom"
     ENABLE_COMMAND_PALETTE = False  # the Ctrl+P command palette is not needed
@@ -337,6 +345,9 @@ class KcautoCui(App):
             elif hasattr(screen, "action_cancel"):  # every editor dialog
                 screen.action_cancel()
         else:
+            log = self._query_or_none(LogBox)
+            if log is not None and log.clear_selection():
+                return  # first the right button only drops a selection in the log
             self.action_leave_log()
 
     @on(events.DescendantFocus)
