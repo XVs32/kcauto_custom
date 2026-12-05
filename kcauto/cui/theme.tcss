@@ -336,6 +336,11 @@ PresetGrid {
     margin: 1 0;
 }
 
+QuestBoard {
+    width: 100%;
+    margin: 1 0 0 0;
+}
+
 #cells {
     height: auto;
 }
