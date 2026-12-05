@@ -5,9 +5,10 @@ Design notes
   * Output lines are coloured by the ANSI colour convention (see ``ansi.py``).
   * Text selection: the log is the one place where text can be selected (``KcautoCui.ALLOW_SELECT`` is off everywhere else,
     and RichLog has no selection of its own, so it is done here). Drag with the left button over the log: the text is
-    highlighted and copied to the clipboard when the button is released (OSC 52 through ``App.copy_to_clipboard``;
-    the terminal must allow it). A plain click clears the selection; so do the right button and leaving the log.
-    A drag never counts as a click, so it cannot trigger *apply*.
+    highlighted and copied to the clipboard when the button is released (the platform's clipboard tool first, see
+    ``clipboard.py``, and OSC 52 through ``App.copy_to_clipboard`` as well). The terminal's own copy keys cannot be used,
+    because the highlight is drawn by this program and the terminal does not know about it. A plain click clears the
+    selection; so do the right button and leaving the log. A drag never counts as a click, so it cannot trigger *apply*.
   * While the box has focus, ↑ ↓ and the paging keys scroll the log; ← returns to the boxes (when the log is below, ↑ at the very top returns too).
     Pressing an arrow key toward the log from the boxes enters the log (see ``KcautoCui.action_move_focus``). Esc still works.
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 import time
 from collections import deque
 
+from rich.markup import escape
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
@@ -25,6 +27,7 @@ from textual.binding import Binding
 from textual.strip import Strip
 from textual.widgets import RichLog
 
+from .. import clipboard
 from .. import logselect as sel
 from ..ansi import parse_ansi
 from ..i18n import t
@@ -227,16 +230,53 @@ class LogBox(RichLog, can_focus=True):
         self._copy_selection()
 
     def _copy_selection(self) -> None:
-        text = self.selected_text()
-        if not text:
-            return
-        copy = getattr(self.app, "copy_to_clipboard", None)
-        if copy is None:
-            self.notify(t("Selected, but this Textual version cannot copy"), severity="warning")
-            return
-        copy(text)
-        lines = text.count("\n") + 1
-        self.notify(t("Copied {n} lines", n=lines) if lines > 1 else t("Copied 1 line"), timeout=2)
+        """Copy with the platform's clipboard tool and, as well, with OSC 52 (the only way over ssh).
+
+        OSC 52 can fail silently, so the message says which route is certain and shows what was copied: a clipboard
+        that still holds something older is then easy to recognise. An error here must never take the program down.
+        """
+        try:
+            text = self.selected_text()
+            if not text:
+                return
+            native = clipboard.copy_native(text)
+            osc = False
+            copy = getattr(self.app, "copy_to_clipboard", None)
+            if copy is not None:
+                try:
+                    copy(text)
+                    osc = True
+                except Exception:  # noqa: BLE001  (a driver without clipboard support)
+                    osc = False
+            lines = text.count("\n") + 1
+            # a toast reads its text as markup, and log lines may hold [brackets]
+            shown = escape(clipboard.preview(text))
+            if native:
+                message = (
+                    t("Copied 1 line: {what}", what=shown)
+                    if lines == 1
+                    else t("Copied {n} lines: {what}", n=lines, what=shown)
+                )
+                self.notify(message, timeout=3)
+            elif osc:
+                self.notify(
+                    t(
+                        "Sent {n} lines to the terminal clipboard (OSC 52): {what}\n"
+                        "If pasting gives something else, the terminal ignores it; hold Shift while dragging to use its own selection.",
+                        n=lines,
+                        what=shown,
+                    ),
+                    severity="warning",
+                    timeout=8,
+                )
+            else:
+                self.notify(
+                    t("Could not reach the clipboard; hold Shift while dragging to use the terminal's own selection"),
+                    severity="error",
+                    timeout=8,
+                )
+        except Exception as exc:  # noqa: BLE001
+            self.notify(f"{type(exc).__name__}: {exc}", severity="error", timeout=8)
 
     def render_line(self, y: int) -> Strip:
         strip = super().render_line(y)
