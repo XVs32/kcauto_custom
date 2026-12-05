@@ -150,7 +150,7 @@ help, type, default, current value and issues.
   the item, and Enter on an empty box = OK).
 - While editing a row, ↑ ↓, module shortcuts and `d z w /` are disabled so you cannot leave by accident.
 
-**Mouse:** the first click only selects a row; clicking an already selected row enters editing, where
+**Mouse:** a switch (bool) flips with **one click** anywhere on its row. For the other adjustable fields the first click only selects a row; clicking an already selected row enters editing, where
 `‹ ›` become clickable; clicking another row or pressing Enter confirms. Non-adjustable fields open
 their dialog with one click.
 
@@ -228,7 +228,7 @@ You edit a working copy, and the top level must keep its type (an object cannot 
 
 | Window | Change |
 |---|---|
-| < 72 columns | the module list is hidden; a one-row "‹ previous [ current ] next ›" switcher is shown on top, centred on the current module (click the left / right third, or use `[` `]` and the module shortcuts). Above it a **‹ back** button leaves the editor: ↑ on the first field row moves onto it, Enter or a click presses it (← → on it still switch modules, ↓ returns to the fields) |
+| < 72 columns | the module list is hidden; a one-row "‹ previous [ current ] next ›" switcher is shown on top, centred on the current entry (click the left / right third, or use `[` `]` and the module shortcuts). The first entry is **`..`**, placed before the first module, like the first row of the module list: stepping back from the first module lands on it, a click on a visible `..` neighbour or on the middle of the switcher while `..` is current leaves the editor (Enter does too; ↓ returns to the fields, ↑ on the first field row moves onto it) |
 | < 50 columns | every field takes two rows (label, value) |
 | dialogs < 70 columns | less padding; table inputs are laid out vertically |
 | any narrow width | the top info row, hint bar and dashboard status bar drop minor items first; **quit, the file name (with `*`) and the error / warning count are always kept** |
@@ -236,6 +236,32 @@ You edit a working copy, and the top level must keep its type (an object cannot 
 
 **Mouse:** wheel widgets can be clicked above / below the centre to scroll to that item, and the mouse
 wheel scrolls them (up = previous value); buttons can be clicked; the mouse wheel also scrolls lists.
+
+## Selecting and copying text
+
+Dragging or double clicking no longer highlights text anywhere in the UI (`KcautoCui.ALLOW_SELECT` is off). The one place
+where text can be selected is the **log box**: drag with the left button over the log, the text is highlighted and, when the
+button is released, copied to the clipboard (a toast shows the first copied line). Dragging above or below the box scrolls it.
+A plain click clears the selection (and, as before, a click on a focused log applies); a drag never counts as a click. The
+right button clears the selection first (only then does it leave the log), and so does leaving the log.
+
+The terminal's own copy keys (Ctrl+Shift+C, Ctrl+C with a terminal selection) are not needed and cannot copy this selection:
+the highlight is drawn by the program and the terminal does not know about it. To use the terminal's selection instead, hold
+Shift while dragging (it also selects the neighbouring boxes).
+
+Copying uses the platform's clipboard tool first (`pbcopy`, `clip`, `wl-copy`, `xclip` / `xsel`, or `clip.exe` under WSL, see
+`clipboard.py`) and OSC 52 (`App.copy_to_clipboard`) as well, which is the only route over ssh. OSC 52 is silently ignored by
+some terminals (macOS Terminal.app, iTerm2 without clipboard access), so the toast says which route worked; when only OSC 52
+could be used it is a warning. The selection works on the displayed (word-wrapped) lines, so a long line that was wrapped is
+copied as several lines. The logic is in `logselect.py` and `clipboard.py` (pure, tested) and `widgets/logbox.py`.
+
+## Mouse buttons
+
+**Left button = confirm** (select, tick, press, open). **Right button = cancel / previous page**, wherever the pointer is:
+it does exactly what Esc does on the top screen. A dialog is cancelled (a digit wheel being adjusted first drops that
+change), the confirmation questions answer *Cancel* / *No*, in the editor an edit in progress is dropped and otherwise the
+editor goes back to the dashboard, and on the dashboard the log is left. The right button never acts as a left click:
+both its press and its release are consumed by the app (`KcautoCui.on_event`).
 
 ## Custom shortcut keys
 
