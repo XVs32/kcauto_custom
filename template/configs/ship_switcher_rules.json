@@ -5,7 +5,30 @@
       "when": {
         "all": [
           {
-            "fleet": "repairing_count",
+            "fleet": "count",
+            "from": "any",
+            "where": {
+              "all": [
+                {
+                  "field": "damage",
+                  "op": "in",
+                  "value": [
+                    "scratch",
+                    "minor"
+                  ]
+                },
+                {
+                  "field": "ship_id",
+                  "op": "not_in",
+                  "value": [
+                    182,
+                    187,
+                    996,
+                    1002
+                  ]
+                }
+              ]
+            },
             "op": "<=",
             "value": 4
           },
@@ -63,8 +86,8 @@
             "field": "damage",
             "op": "in",
             "value": [
-              "minor",
-              "scratch"
+              "scratch",
+              "minor"
             ]
           },
           "prefer_current": true
@@ -96,8 +119,8 @@
             "field": "damage",
             "op": "in",
             "value": [
-              "minor",
-              "scratch"
+              "scratch",
+              "minor"
             ]
           },
           "prefer_current": true
