@@ -126,5 +126,5 @@
     "sorties_run:15:stop:combat"
   ],
   "ship_switcher.enabled": false,
-  "ship_switcher.slots": {}
+  "ship_switcher.profile": "akashi_repair"
 }

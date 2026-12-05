@@ -5,8 +5,8 @@ Each line is ``(text, style)``; style is a Rich style string (empty string means
 
 from __future__ import annotations
 
-from . import akashi
 from .schema import ignored_by_override
+from .schema import ship_switcher_profiles as ssp
 from .schema.scheduler_rule import parse_rule
 from typing import Any, Mapping
 
@@ -157,16 +157,15 @@ def _passive_repair(v: Mapping[str, Any]) -> list[Line]:
 
 
 def _ship_switcher(v: Mapping[str, Any]) -> list[Line]:
-    state = akashi.state(v)
-    if state == "akashi":
-        return [("Akashi repair  on", "bold")]
-    if state == "custom":
-        slots = v["ship_switcher.slots"]
-        n = len(slots) if isinstance(slots, dict) else 0
-        return [(f"custom rules ({n} slots)", "")]
-    if akashi.forced_off(v):
-        return [("Akashi  off (combat on)", "dim")]
-    return [("Akashi repair  off", "dim")]
+    """Selected profile, and where its rules come from (reads the rules file's modification time only)."""
+    profile = str(v["ship_switcher.profile"])
+    state = ssp.state(v)
+    if state == "off":
+        return [(profile, ""), ("combat on" if ssp.forced_off(v) else "off", "dim")]
+    if state == "missing":
+        return [(profile, "bold red"), ("not in the rules file", "red")]
+    own = ssp.load().source == ssp.RULES_FILES[0]
+    return [(profile, "bold"), ("", "dim")]
 
 
 def _event_reset(v: Mapping[str, Any]) -> list[Line]:

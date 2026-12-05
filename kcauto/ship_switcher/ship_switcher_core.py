@@ -7,20 +7,34 @@ from kca_enums.kcsapi_paths import KCSAPIEnum
 import combat.combat_core as com
 import config.config_core as cfg
 import nav.nav as nav
+import repair.repair_core as rep
 import ships.equipment_core as equ
 import ships.ships_core as shp
 from ships.ship import Ship
-import stats.stats_core as sts
 import util.kca as kca_u
+from util.json_data import JsonData
 from constants import EXACT, NEAR_EXACT
-from ship_switcher.ship_switch_rule import ShipSwitchRule
+from ship_switcher.rule_engine import (
+    PlanContext,
+    RuleError,
+    diff,
+    parse_rules,
+    plan,
+)
 from util.logger import Log
 
+MAX_SLOTS = 6
+
+# JsonData paths ('|' separates the folders)
+RULES_FILE = "configs|ship_switcher_rules.json"
+TEMPLATE_RULES_FILE = "template|configs|ship_switcher_rules.json"
 
 class ShipSwitcherCore(object):
-    rules = {}
+    ruleset = None
+    profile = None
+    _load_attempted = False
     current_page = 1
-    DUMMY = -1
+    DUMMY = -1  # kept for legacy callers
 
     SHIP_MODE = 1
     EQUIPMENT_MODE = 2
@@ -29,32 +43,108 @@ class ShipSwitcherCore(object):
 
     def __init__(self):
         Log.log_debug_1("Initializing Ship Switcher core.")
-        self._intake_rules(cfg.config.ship_switcher.slots)
+        self.reload_rules()
 
-    def _intake_rules(self, slot_rules):
+    # ───────────── rule loading ─────────────
+    def reload_rules(self):
+        """(Re)load Ship Switcher rules.
 
-        self.rules = {}
-        for slot_id in slot_rules:
-            self.rules[slot_id] = ShipSwitchRule(slot_id, slot_rules[slot_id])
+        Load configs/ship_switcher_rules.json. When it does not exist, create it from
+        template/configs/ship_switcher_rules.json first, so later official updates to the
+        template never touch the user's file.
+        On error, disable the switcher instead of crashing the bot.
+        """
+        self.ruleset = self.profile = None
+        self._load_attempted = False
 
+        ss_cfg = cfg.config.ship_switcher
+        if not ss_cfg.enabled:
+            return
+
+        self._load_attempted = True
+        name = getattr(ss_cfg, "profile", None)
+
+        try:
+            try:
+                data = JsonData.load_json(RULES_FILE)
+            except FileNotFoundError:
+                Log.log_warn("ship_switcher_rules.json not found, creating it from the template.")
+                data = JsonData.load_json(TEMPLATE_RULES_FILE)
+                JsonData.dump_json(data, RULES_FILE)
+
+            self.ruleset = parse_rules(data)
+            self.profile = self.ruleset.get(name)
+            Log.log_msg(f"Ship Switcher profile: {name}")
+        except (RuleError, OSError, ValueError) as e:
+            self.ruleset = self.profile = None
+            Log.log_error(f"Ship Switcher rules not loaded: {e}")
+
+    # ───────────── planning (pure logic, no GUI) ─────────────
+    def _build_context(self) -> PlanContext:
+        fleet_ships = list(flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][1].ships)
+        active_ids = {s.production_id for s in fleet_ships}
+        other_ids = {s.production_id for s in flt.fleets.ships_in_fleets} - active_ids
+        repairing = set(rep.repair.ships_under_repair)
+
+        pool = [
+            s
+            for s in self._local_ships_sorted_by_levels
+            if s.production_id in active_ids
+            or (s.production_id not in other_ids and s.production_id not in repairing)
+        ]
+        return PlanContext(fleet_ships, pool, len(repairing))
+
+    def get_ship_switch_list(self):
+        """
+        Return the actions to execute in order:
+          {"slot_id": int, "ship": Ship | None (None = remove), "idx": -1 (remove) | None}
+        An empty list means the fleet already satisfies the rules; nothing to do.
+        """
+        if not cfg.config.ship_switcher.enabled:
+            return []
+        if not self._load_attempted:  # enabled after startup: load the rules lazily
+            self.reload_rules()
+        if self.profile is None:
+            return []
+
+        ctx = self._build_context()
+        variant, target = plan(self.profile, ctx, MAX_SLOTS)
+
+        if target is None:
+            Log.log_debug_1(f"Ship Switcher: no applicable plan (variant={variant}).")
+            return []
+        if not target:
+            Log.log_warn("Ship Switcher: plan would empty the fleet; aborted.")
+            return []
+
+        actions = diff(ctx.fleet, target)
+        if actions:
+            Log.log_msg(f"Need to switch ships (variant: {variant}).")
+        return [
+            {
+                "slot_id": a.slot,
+                "ship": a.ship,
+                "idx": -1 if a.ship is None else None,
+            }
+            for a in actions
+        ]
+
+    # ───────────── execution ─────────────
     def switch_slot(self, slot, ship: Ship):
         """
         method to switch a slot to a specified ship
         Args:
             slot (int): slot number to switch, from 1 to 6, 7 for flagship reinforcement slot
-            ship (Ship): ship to switch in, if None, will remove the ship in this
-        @todo: track fleet ship_ids using API, not ship_local_id
+            ship (Ship): ship to switch in, if None, will remove the ship in this slot
         """
-
-        if ship != None and ship.api_id == 0:
+        if ship is not None and ship.api_id == 0:
             Log.log_warn("No ship specified to switch in.")
             return False
 
         if not self._select_switch_button(slot):
             return False
 
-        if ship == None:
-            """Remove ship in this slot"""
+        if ship is None:
             self._select_remove_button()
         else:
             ship_idx = self._get_ship_list_index(ship)
@@ -67,19 +157,13 @@ class ShipSwitcherCore(object):
         return True
 
     def switch_ships(self, switch_list):
-
-        for switch_info in switch_list:
-            """The rule says remove the ship in this slot -- XVs32"""
-            if switch_info["idx"] < 0:
-                j = len(flt.fleets.fleets[1].ships) - switch_info["slot_id"] + 1
-                while j > 0:
-                    self._select_switch_button(switch_info["slot_id"])
-                    self._select_remove_button()
-                    j = j - 1
-                """End the switching process since the slots after this slot are empty"""
+        for info in switch_list:
+            if not self.switch_slot(info["slot_id"], info["ship"]):
+                # Later actions were computed assuming the previous one succeeded, so abort and re-plan next cycle
+                Log.log_warn(
+                    f"Switch of slot {info['slot_id']} failed; aborting remaining switches."
+                )
                 break
-
-            self.switch_slot(switch_info["slot_id"], switch_info["ship"])
 
         """Check if next combat possible, since new ship is switched in"""
         """Refresh home to update ship list"""
@@ -88,44 +172,12 @@ class ShipSwitcherCore(object):
             nav.navigate.to("refresh_home")
             api.api.update_from_api({KCSAPIEnum.PORT})
 
-    def get_ship_switch_list(self):
-        """slot_id, idx, ship"""
-        switch_list = []
+    def goto(self):
+        nav.navigate.to("fleetcomp")
+        self.current_page = 1
 
-        if not cfg.config.ship_switcher.enabled or len(self.rules) == 0:
-            return switch_list
-
-        ship_list = self._local_ships_sorted_by_levels
-
-        """For all 6 slots -- XVs32"""
-        for i in range(1, 7):
-            rule = self.rules[i]
-
-            if rule.is_switch_out():
-                replacement_idx, replacement_ship = self._find_replacement_ship(
-                    rule, ship_list
-                )
-
-                if rule.ship_in_slot != None:
-                    """If the slot needs to be empty"""
-                    if rule.is_meet_criteria(None):
-                        replacement_idx, replacement_ship = (-1, None)
-
-                if replacement_idx is not None:
-                    """Remove this ship from availble list"""
-                    ship_list[replacement_idx] = self.DUMMY
-
-                    switch_list.append(
-                        {"slot_id": i, "idx": replacement_idx, "ship": replacement_ship}
-                    )
-
-        if switch_list:
-            Log.log_msg("Need to switch ships.")
-
-        return switch_list
-
+    # ───────────── GUI operations (unchanged from the old version) ─────────────
     def _get_ship_list_index(self, ship: Ship):
-
         ship_list = self._local_ships_sorted_by_levels
 
         for i in range(len(ship_list)):
@@ -133,21 +185,6 @@ class ShipSwitcherCore(object):
                 return i
 
         raise ValueError("Can not find the specified ship")
-
-    def _find_replacement_ship(self, rule, ship_list):
-
-        for idx, ship in enumerate(ship_list):
-            if ship == self.DUMMY:
-                continue
-
-            if rule.is_meet_criteria(ship):
-                return (idx, ship)
-        Log.log_debug_1("No available switch-in ship found.")
-        return (None, None)
-
-    def goto(self):
-        nav.navigate.to("fleetcomp")
-        self.current_page = 1
 
     def _select_switch_button(self, slot_id):
 
@@ -207,15 +244,6 @@ class ShipSwitcherCore(object):
             kca_u.kca.sleep(0.1)
 
     def select_replacement_row(self, row_idx, ship: Ship = None, mode=SHIP_MODE):
-        """ship_idx // 10 gives 0 when ship_idx < 10, the "if" statement is not needed---XVs32"""
-        """target_page = (ship_idx // 10) + 1 if ship_idx > 9 else 1"""
-
-        """Floor division gives 9 pages when ship count == 96, which should be 10 pages ---XVs32"""
-        """tot_pages = shp.ships.current_ship_count // 10"""
-        """Since "current_ship_count" could never goes under 1, this could be"""
-        """tot_pages = (shp.ships.current_ship_count - 1) // 10 + 1"""
-        """Which is a bit cleaner and faster"""
-
         target_page = (row_idx // 10) + 1
 
         if mode == self.SHIP_MODE:
@@ -233,12 +261,7 @@ class ShipSwitcherCore(object):
             tot_pages = (shp.ships.ship_count - 1) // 10 + 1
             offset_mode = nav.navigate_list.OP_MODE_SHIPCOMP
 
-            row_region = Region(
-                590,
-                225 + (row_idx % 10 * 43),
-                435,
-                34,
-            )
+            row_region = Region(590, 225 + (row_idx % 10 * 43), 435, 34)
 
         elif mode == self.EQUIPMENT_MODE:
             Log.log_debug_1(
@@ -250,12 +273,7 @@ class ShipSwitcherCore(object):
             ) // 10 + 1
             offset_mode = nav.navigate_list.OP_MODE_EQUIPMENT
 
-            row_region = Region(
-                590,
-                195 + 5 + (row_idx % 10 * 45),
-                435,
-                34,
-            )
+            row_region = Region(590, 195 + 5 + (row_idx % 10 * 45), 435, 34)
 
         elif mode == self.REINFORCEMENT_MODE:
             self.current_page = 1
@@ -271,12 +289,7 @@ class ShipSwitcherCore(object):
 
             offset_mode = nav.navigate_list.OP_MODE_EQUIPMENT
 
-            row_region = Region(
-                590,
-                195 + 5 + (row_idx % 10 * 45),
-                435,
-                34,
-            )
+            row_region = Region(590, 195 + 5 + (row_idx % 10 * 45), 435, 34)
         elif mode == self.EQUIPMENT_SHIP_MODE:
             self.current_page = equ.equipment.current_ship_list_page
             equ.equipment.current_ship_list_page = target_page
@@ -289,12 +302,7 @@ class ShipSwitcherCore(object):
 
             offset_mode = nav.navigate_list.OP_MODE_EQUIPMENT_SHIP
 
-            row_region = Region(
-                187,
-                201 + (row_idx % 10 * 45),
-                260,
-                37,
-            )
+            row_region = Region(187, 201 + (row_idx % 10 * 45), 260, 37)
 
         kca_u.kca.sleep(0.5)
 
@@ -339,11 +347,13 @@ class ShipSwitcherCore(object):
                 )
                 kca_u.kca.r["top"].hover()
                 kca_u.kca.wait("right", "shipswitcher|shiplist_button.png")
+                return True
             else:
                 kca_u.kca.sleep(1)
                 retry += 1
 
-        return True
+        Log.log_warn("Switch button not found after retries.")
+        return False
 
     @property
     def _local_ships_sorted_by_levels(self) -> list[Ship]:
@@ -362,6 +372,5 @@ class ShipSwitcherCore(object):
             [shp.ships.ship_pool[s] for s in shp.ships.ship_pool],
             key=lambda ship: (ship.sort_id, ship.production_id),
         )
-
 
 ship_switcher = ShipSwitcherCore()

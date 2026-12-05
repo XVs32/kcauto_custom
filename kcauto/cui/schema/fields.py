@@ -18,6 +18,7 @@ from typing import Any, Callable, Optional
 
 from .. import i18n
 from ..i18n import t
+from . import ship_switcher_profiles
 from .scheduler_rule import check_rule
 
 
@@ -128,6 +129,10 @@ class Field:
     def _check_enum(self, value: Any) -> list[str]:
         if value is None:
             return [] if self.nullable else [t("cannot be null")]
+        if isinstance(self.choices, ship_switcher_profiles.LiveChoices):
+            # The choices follow a file and can change while the CUI runs; membership is checked in
+            # rules.validate_cross (only while the switcher is enabled)
+            return [] if isinstance(value, str) and value else [t("must be a non-empty string")]
         if value in self.choices and isinstance(value, str):
             return []
         return [t("must be one of: {choices}", choices=t(", ").join(self.choices))]
@@ -718,16 +723,17 @@ _FIELDS: tuple[Field, ...] = (
     _bool(
         "ship_switcher.enabled",
         False,
-        "Akashi repair",
-        "On: use the Akashi-repair ship switching rules (swap out damaged ships; rules are fixed). Off: disable ship switching and clear the rules.",
+        "Ship switcher",
+        "Whether ship switching is enabled. The rules come from the selected profile.",
     ),
     Field(
-        "ship_switcher.slots",
-        Kind.OBJECT,
-        {},
-        "Switch rules",
-        "Per-slot ship switching rules (JSON object).",
-        advanced=True,
+        "ship_switcher.profile",
+        Kind.ENUM,
+        ship_switcher_profiles.DEFAULT_PROFILE,
+        "Profile",
+        "Which profile of configs/ship_switcher_rules.json to use. The list is read from that file "
+        "(template/configs/ship_switcher_rules.json when you have no copy of your own).",
+        choices=ship_switcher_profiles.PROFILE_CHOICES,
     ),
     # ---------------------------- event_reset ---------------------------- #
     _bool(
