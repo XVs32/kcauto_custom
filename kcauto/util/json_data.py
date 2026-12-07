@@ -56,6 +56,41 @@ class JsonData(ABC):
         return data
 
     @classmethod
+    def load_or_create(cls, path, template_path):
+        """Load a user's json file; when it does not exist, create it from a template first.
+
+        The template is copied as it is (formatting included), so the user gets a file that is
+        pleasant to edit, and an existing file is never overwritten. Official updates only touch
+        the template.
+
+        Args:
+            path (str): kcauto-style path to the user's json file.
+            template_path (str): kcauto-style path to the template.
+
+        Returns:
+            tuple: (deserialized object, True if the file was created from the template).
+
+        Raises:
+            FileNotFoundError: neither the file nor the template exists (nothing is created).
+        """
+        try:
+            return cls.load_json(path), False
+        except FileNotFoundError:
+            pass
+
+        # Read the template first: when it is missing nothing is created.
+        with open(cls.create_path(template_path), "rb") as template_file:
+            content = template_file.read()
+
+        json_path = cls.create_path(path)
+        temp_path = json_path + ".tmp"
+        os.makedirs(os.path.dirname(json_path) or ".", exist_ok=True)
+        with open(temp_path, "wb") as temp_file:
+            temp_file.write(content)
+        os.replace(temp_path, json_path)
+        return cls.load_json(path), True
+
+    @classmethod
     def print_json(cls, data):
         """Method for serializing an object into a json string.
 
