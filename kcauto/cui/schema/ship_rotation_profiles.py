@@ -1,11 +1,12 @@
-"""Ship Switcher profiles, read from the rules file. Data layer, no UI dependency.
+"""Ship Rotation profiles, read from the profiles file. Data layer, no UI dependency.
 
-The rules file is looked up the same way ``ship_switcher_core`` does it: the user's
-``configs/ship_switcher_rules.json`` first, then ``template/configs/ship_switcher_rules.json``.
+The profiles file is looked up the way kcauto's ``ship_rotation`` module does it: the user's
+``configs/ship_rotation_profiles.json`` first, then ``template/configs/ship_rotation_profiles.json``.
 Only the profile *names* are read here (they are the top-level keys of the file); the rules
 themselves are validated by kcauto when it loads the file.
 
-Replaces ``akashi.py``: the switcher is no longer "Akashi repair on/off", the user picks a profile.
+The feature used to be called ``ship_switcher`` (and before that it was "Akashi repair on/off"): the legacy key
+names are still understood by ``migrate`` so that an old config keeps its settings.
 """
 
 from __future__ import annotations
@@ -18,17 +19,22 @@ from typing import Any, Callable, Mapping, Optional
 
 from ..i18n import t
 
-ENABLED_KEY = "ship_switcher.enabled"
-PROFILE_KEY = "ship_switcher.profile"
-LEGACY_SLOTS_KEY = "ship_switcher.slots"
+ENABLED_KEY = "ship_rotation.enabled"
+PROFILE_KEY = "ship_rotation.profile"
 COMBAT_ENABLED_KEY = "combat.enabled"
+
+# Old names, read by ``migrate`` only
+LEGACY_ENABLED_KEY = "ship_switcher.enabled"
+LEGACY_PROFILE_KEY = "ship_switcher.profile"
+LEGACY_SLOTS_KEY = "ship_switcher.slots"
+_RENAMED = ((LEGACY_ENABLED_KEY, ENABLED_KEY), (LEGACY_PROFILE_KEY, PROFILE_KEY))
 
 DEFAULT_PROFILE = "akashi_repair"
 
-# Same order as ship_switcher_core.SHIP_SWITCHER_RULES
+# The user's copy first, then the template (the same order kcauto uses)
 RULES_FILES = (
-    "configs/ship_switcher_rules.json",
-    "template/configs/ship_switcher_rules.json",
+    "configs/ship_rotation_profiles.json",
+    "template/configs/ship_rotation_profiles.json",
 )
 
 _root: Optional[Path] = None
@@ -106,7 +112,7 @@ def _read(path: Path, relative: str) -> ProfileList:
 
 
 def profile_names() -> tuple[str, ...]:
-    """Choices offered for ``ship_switcher.profile``.
+    """Choices offered for ``ship_rotation.profile``.
 
     Never empty, so an ENUM editor cannot divide by zero while the rules file is missing or broken:
     the default profile is offered then, and ``rules.validate_cross`` reports the real problem.
@@ -147,25 +153,42 @@ PROFILE_CHOICES = LiveChoices(profile_names)
 
 
 def state(values: Mapping[str, Any]) -> str:
-    """ "off" | "on" | "missing" (enabled, but the selected profile is not in the rules file)."""
+    """ "off" | "on" | "missing" (enabled, but the selected profile is not in the profiles file)."""
     if values.get(ENABLED_KEY) is not True:
         return "off"
     return "on" if values.get(PROFILE_KEY) in load().names else "missing"
 
 
 def forced_off(values: Mapping[str, Any]) -> bool:
-    """The ship switcher is always off while combat is enabled (the two cannot be used together)."""
+    """Ship rotation is always off while combat is enabled (the two cannot be used together)."""
     return values.get(COMBAT_ENABLED_KEY) is True
 
 
 def migrate(values: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """Upgrade a config written before profiles existed.
+    """Upgrade a config written by an older version.
 
-    Removes the legacy ``ship_switcher.slots`` and makes sure a profile is set.
-    Returns ``(new_values, notes)``; show the notes to the user (the legacy rules cannot be converted).
+    * ``ship_switcher.enabled`` / ``ship_switcher.profile`` become ``ship_rotation.enabled`` / ``ship_rotation.profile``
+      with their values kept (an Akashi-repair user must not find the feature silently switched off). The old key wins
+      over the new one: at this point a new key is normally only the default that the template or the schema filled in.
+    * The legacy ``ship_switcher.slots`` is removed (its rules cannot be converted; a note is added when it had content).
+    * A profile is set when there is none.
+
+    Returns ``(new_values, notes)``; show the notes to the user.
     """
     out = dict(values)
     notes: list[str] = []
+    renamed = False
+    for old, new in _RENAMED:
+        if old in out:
+            out[new] = out.pop(old)
+            renamed = True
+    if renamed:
+        notes.append(
+            t(
+                "ship_switcher.enabled / ship_switcher.profile are now ship_rotation.enabled / ship_rotation.profile; "
+                "your settings were kept"
+            )
+        )
     if out.pop(LEGACY_SLOTS_KEY, None):
         notes.append(
             t("ship_switcher.slots is no longer supported and was removed; choose a profile instead")

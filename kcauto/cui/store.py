@@ -22,7 +22,7 @@ from .schema import (
     Issue,
     defaults,
     has_errors,
-    ship_switcher_profiles as ssp,
+    ship_rotation_profiles as srp,
     validate_all,
     validate_cross,
     validate_field,
@@ -125,18 +125,18 @@ class ConfigStore:
         self._values[key] = value
         self._enforce()
         self._notify(key)
-        if key == ssp.COMBAT_ENABLED_KEY and was is True and value is False:
+        if key == srp.COMBAT_ENABLED_KEY and was is True and value is False:
             self._combat_disabled()
         return self.issues_for(key)
 
     def _combat_disabled(self) -> None:
-        """Combat was just switched off: turn the ship switcher (with the selected profile) and passive repair on.
+        """Combat was just switched off: turn ship rotation (with the selected profile) and passive repair on.
 
         Only a user toggle triggers this (not load / revert), and there is no reverse rule
         for passive repair when combat is enabled. Notifies only if something changed.
         """
         changed = False
-        for key in (ssp.ENABLED_KEY, PASSIVE_REPAIR_KEY):
+        for key in (srp.ENABLED_KEY, PASSIVE_REPAIR_KEY):
             if self._values.get(key) is not True:
                 self.set(key, True)
                 changed = True
@@ -163,19 +163,20 @@ class ConfigStore:
         self._notify(None)
 
     def _migrate(self) -> None:
-        """Upgrade a config written before ship switcher profiles existed (the legacy slot rules are dropped).
+        """Upgrade a config written by an older version: ``ship_switcher.*`` becomes ``ship_rotation.*`` (values kept) and the
+        legacy slot rules are dropped (see ``ship_rotation_profiles.migrate``).
 
         ``_saved`` keeps the old content, so the upgrade counts as a change and is written by the next save.
         """
-        self._values, notes = ssp.migrate(self._values)
+        self._values, notes = srp.migrate(self._values)
         self.migration_notes.extend(notes)
 
     def _enforce(self) -> None:
-        """Force the ship switcher off when combat is enabled. Notifies only if something changed."""
-        if ssp.forced_off(self._values) and self._values.get(ssp.ENABLED_KEY) is True:
-            self._values[ssp.ENABLED_KEY] = False
-            self.forced_notes.append("akashi")  # kept: the UI maps this code to its message
-            self._notify(ssp.ENABLED_KEY)
+        """Force ship rotation off when combat is enabled. Notifies only if something changed."""
+        if srp.forced_off(self._values) and self._values.get(srp.ENABLED_KEY) is True:
+            self._values[srp.ENABLED_KEY] = False
+            self.forced_notes.append("ship_rotation")  # the UI maps this code to its message
+            self._notify(srp.ENABLED_KEY)
 
     def pop_forced(self) -> list[str]:
         notes, self.forced_notes = self.forced_notes, []

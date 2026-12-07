@@ -37,7 +37,7 @@ from ..schema import (
     groups_of,
     ignored_by_override,
 )
-from ..schema import ship_switcher_profiles as ssp
+from ..schema import ship_rotation_profiles as srp
 from ..layout import fit_segments
 from ..store import ConfigStore
 from . import model as M
@@ -381,7 +381,7 @@ class FieldRow(Widget, can_focus=True):
         label_w, value_w = N.row_columns(width, compact)
         label = field.label if field else self.key
         ignored = ignored_by_override(self.key, self.store.get(OVERRIDE_KEY))
-        forced = self.key == ssp.ENABLED_KEY and ssp.forced_off(
+        forced = self.key == srp.ENABLED_KEY and srp.forced_off(
             self.store.as_dict()
         )
         ignored = ignored or forced
@@ -843,8 +843,8 @@ class EditorScreen(Screen):
                 issues,
                 changed=changed,
                 ignored=ignored_by_override(key, self.store.get(OVERRIDE_KEY)),
-                forced_off=key == ssp.ENABLED_KEY
-                and ssp.forced_off(self.store.as_dict()),
+                forced_off=key == srp.ENABLED_KEY
+                and srp.forced_off(self.store.as_dict()),
             )
             for i, line in enumerate(lines):
                 text.append(line.text, style=line.style or None)

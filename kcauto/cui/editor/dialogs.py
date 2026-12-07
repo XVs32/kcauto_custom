@@ -1523,7 +1523,7 @@ class QuestDialog(Dialog):
 
 # ---------------------------------------------------------------------- #
 class JsonDialog(Dialog):
-    """JSON editor (ship_switcher.slots, unknown keys). Ctrl+S or click OK to apply."""
+    """JSON editor (unknown keys). Ctrl+S or click OK to apply."""
 
     BINDINGS = [*Dialog.BINDINGS, Binding("ctrl+s", "apply", show=False)]
 
@@ -1725,7 +1725,7 @@ class NewItemDialog(Dialog):
 class TreeDialog(Dialog):
     """Tree-table editor for JSON: expand / collapse, add, rename, delete, change type; numbers use wheels.
 
-    For settings whose structure is not fixed (ship_switcher.slots, unknown keys). Use the dedicated control for fields with a known structure.
+    For settings whose structure is not fixed (unknown keys). Use the dedicated control for fields with a known structure.
     """
 
     FIT = {"tree": (15, 12)}

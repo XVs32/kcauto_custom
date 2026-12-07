@@ -173,7 +173,8 @@ digit-by-digit wheels (like a phone alarm clock).
 | `combat.node_selects`, `node_formations`, `node_night_battles` | two-column tables |
 | `scheduler.rules` | a dedicated dialog with exactly two rules: **stop kcauto at HH:MM** (`time:HHMM:stop:kcauto`) and **stop combat after N sorties** (`sorties_run:N:stop:combat`). ← = off, → = on (Space toggles too), Enter = set value, ↓ = buttons, `o` = OK. Other rules are removed when you press OK |
 | `quest.quests` | **two levels**. Top row: category tabs `COM` (sortie) / `PVP` / `EXP` / `FAC` / `SUP` (plus `CMP`, `MOD`, `OTH` when needed), each with the number of ticked quests. Below: the quests of the chosen category in columns by frequency (`day` / `week` / `month` / `qtr` / `year` / `event` / `misc`), a `*` marks a ticked quest and the line under the board shows the quest's number and description. Keys: ← → choose the category, ↓ or Enter go into it; inside, ← → ↑ ↓ move, **Enter ticks / unticks** (Space too), `a` / `n` tick / untick the whole column, ↑ on the first row goes back to the tabs. ↑ on the tabs, or ↓ below the last quest, moves on to the OK / Cancel buttons. A click on a tab selects it, a click on a quest ticks it, the mouse wheel scrolls. Only quests in `data/quests/quests.json` (fallback `template/data/quests/quests.json`) are listed; selected quests missing from the file go to the `OTH` tab so they are never lost. The description comes from the first text field of the quest entry among `description`, `desc`, `name`, `title`, `comment`, `text`; without one only the number and type are shown |
-| `ship_switcher.enabled` ("Akashi repair") | one switch: on fills `ship_switcher.slots` with the fixed Akashi repair rules, off clears them. `ship_switcher.slots` itself is not shown. See *Linked settings* below |
+| `ship_rotation.enabled` ("Ship rotation") | a plain switch. See *Linked settings* below |
+| `ship_rotation.profile` | an enum whose choices are the profile names of `configs/ship_rotation_profiles.json` (`template/configs/ship_rotation_profiles.json` when you have no copy of your own). Enter or a click cycles them; the list follows the file without a restart. The dashboard card shows the profile and where the profiles come from (`own file` / `template`), or a red warning when the profile is not in the file |
 | unknown keys holding objects / lists | **tree-table editor** (below); scalar unknown keys use a JSON editor |
 | `combat.push_nodes` | adding a node asks for confirmation (y / n); removing does not |
 | expeditions | the first row "All fleets 2/3/4" sets fleets 2, 3 and 4 at once (`auto`, `overnight`, a custom list, or clear); `d` / `z` reset / revert all three. Add presets in `EXPEDITION_PRESETS` in `editor/model.py` |
@@ -188,14 +189,18 @@ A danger confirmation starts on **Cancel**, so a stray Enter never approves it.
 
 - `combat.override` off → every `combat.*` setting except `enabled`, `fleet_presets` and `sortie_map`
   is shown in grey: it can still be changed, but kcauto ignores it (it uses the defaults in `data/combat`).
-- **Akashi repair and combat are exclusive**: enabling combat turns Akashi repair off (and clears its
-  rules), and Akashi repair cannot be turned on while combat is enabled. A file that has both on is
-  corrected on load and shows as modified.
-- **Turning combat off** (a real on → off toggle, including `d` reset) turns **Akashi repair** and
+- **Ship rotation and combat are exclusive**: enabling combat turns ship rotation off, and ship rotation
+  cannot be turned on while combat is enabled. A file that has both on is corrected on load and shows as
+  modified.
+- **Turning combat off** (a real on → off toggle, including `d` reset) turns **ship rotation** and
   **passive repair** on. Turning combat on does not touch passive repair. Loading and reverting
   never trigger this.
+- **Old configs**: `ship_switcher.enabled` and `ship_switcher.profile` are carried over to `ship_rotation.enabled`
+  and `ship_rotation.profile` with their values kept (an Akashi-repair user keeps the feature switched on), the legacy
+  `ship_switcher.slots` is dropped (a note says so when it had content). A warning is shown once when this happens and
+  the next save writes the new keys. A saved key preference `module.ship_switcher` is read as `module.ship_rotation`.
 
-### Tree-table editor (`ship_switcher.slots` and unknown keys)
+### Tree-table editor (unknown keys)
 
 Settings without a fixed structure are edited as an expandable table, one node per row:
 
@@ -277,7 +282,7 @@ Add a `keys` section to `configs/cui_prefs.json` with only the keys you want to 
 | Action id | Default | Where |
 |---|---|---|
 | `quit` `pause` `log` `language` `toggle` `debug` | `q space l t \ d` | dashboard |
-| `module.combat` `.expedition` `.pvp` `.quest` `.scheduler` `.factory` `.passive_repair` `.ship_switcher` `.event_reset` `.general` | `c e p u s f r h v g` | dashboard and editor |
+| `module.combat` `.expedition` `.pvp` `.quest` `.scheduler` `.factory` `.passive_repair` `.ship_rotation` `.event_reset` `.general` | `c e p u s f r h v g` | dashboard and editor |
 | `module.other` | `o` | editor only (unknown keys) |
 | `editor.reset_default` `editor.undo` `editor.search` `editor.module_prev` `editor.module_next` | `d z / [ ]` | editor |
 

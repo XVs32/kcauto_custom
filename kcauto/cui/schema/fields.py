@@ -18,7 +18,7 @@ from typing import Any, Callable, Optional
 
 from .. import i18n
 from ..i18n import t
-from . import ship_switcher_profiles
+from . import ship_rotation_profiles
 from .scheduler_rule import check_rule
 
 
@@ -45,7 +45,7 @@ MODULES = (
     "factory",
     "scheduler",
     "passive_repair",
-    "ship_switcher",
+    "ship_rotation",
     "event_reset",
 )
 
@@ -129,9 +129,9 @@ class Field:
     def _check_enum(self, value: Any) -> list[str]:
         if value is None:
             return [] if self.nullable else [t("cannot be null")]
-        if isinstance(self.choices, ship_switcher_profiles.LiveChoices):
+        if isinstance(self.choices, ship_rotation_profiles.LiveChoices):
             # The choices follow a file and can change while the CUI runs; membership is checked in
-            # rules.validate_cross (only while the switcher is enabled)
+            # rules.validate_cross (only while ship rotation is enabled)
             return [] if isinstance(value, str) and value else [t("must be a non-empty string")]
         if value in self.choices and isinstance(value, str):
             return []
@@ -719,21 +719,21 @@ _FIELDS: tuple[Field, ...] = (
         "Number of repair docks kept free for emergency repairs.",
         min=0,
     ),
-    # --------------------------- ship_switcher --------------------------- #
+    # --------------------------- ship_rotation --------------------------- #
     _bool(
-        "ship_switcher.enabled",
+        "ship_rotation.enabled",
         False,
-        "Ship switcher",
-        "Whether ship switching is enabled. The rules come from the selected profile.",
+        "Ship rotation",
+        "Whether ship rotation is enabled. The rules come from the selected profile.",
     ),
     Field(
-        "ship_switcher.profile",
+        "ship_rotation.profile",
         Kind.ENUM,
-        ship_switcher_profiles.DEFAULT_PROFILE,
+        ship_rotation_profiles.DEFAULT_PROFILE,
         "Profile",
-        "Which profile of configs/ship_switcher_rules.json to use. The list is read from that file "
-        "(template/configs/ship_switcher_rules.json when you have no copy of your own).",
-        choices=ship_switcher_profiles.PROFILE_CHOICES,
+        "Which profile of configs/ship_rotation_profiles.json to use. The list is read from that file "
+        "(template/configs/ship_rotation_profiles.json when you have no copy of your own).",
+        choices=ship_rotation_profiles.PROFILE_CHOICES,
     ),
     # ---------------------------- event_reset ---------------------------- #
     _bool(
