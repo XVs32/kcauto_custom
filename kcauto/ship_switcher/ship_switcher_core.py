@@ -1,40 +1,25 @@
+"""Driver of the fleet composition screen: mechanism only, no policy.
+
+It knows how to put a ship in a slot, remove a ship, and pick a row of the ship / equipment lists.
+*What* the fleet should look like is decided by fleet_switcher (presets, ship rotation); this module
+reads no config, no rules, and does nothing after the clicks (the caller refreshes the home screen etc.).
+"""
+
 from util.pyvisauto import Region
 
 import fleet.fleet_core as flt
 
-import api.api_core as api
-from kca_enums.kcsapi_paths import KCSAPIEnum
-import combat.combat_core as com
-import config.config_core as cfg
 import nav.nav as nav
-import repair.repair_core as rep
 import ships.equipment_core as equ
 import ships.ships_core as shp
 from ships.ship import Ship
 import util.kca as kca_u
-from util.json_data import JsonData
 from constants import EXACT, NEAR_EXACT
-from ship_switcher.rule_engine import (
-    PlanContext,
-    RuleError,
-    diff,
-    parse_rules,
-    plan,
-)
 from util.logger import Log
 
-MAX_SLOTS = 6
-
-# JsonData paths ('|' separates the folders)
-RULES_FILE = "configs|ship_switcher_rules.json"
-TEMPLATE_RULES_FILE = "template|configs|ship_switcher_rules.json"
 
 class ShipSwitcherCore(object):
-    ruleset = None
-    profile = None
-    _load_attempted = False
     current_page = 1
-    DUMMY = -1  # kept for legacy callers
 
     SHIP_MODE = 1
     EQUIPMENT_MODE = 2
@@ -43,93 +28,38 @@ class ShipSwitcherCore(object):
 
     def __init__(self):
         Log.log_debug_1("Initializing Ship Switcher core.")
-        self.reload_rules()
 
-    # ───────────── rule loading ─────────────
-    def reload_rules(self):
-        """(Re)load Ship Switcher rules.
+    def goto(self):
+        nav.navigate.to("fleetcomp")
+        self.reset_page()
 
-        Load configs/ship_switcher_rules.json. When it does not exist, create it from
-        template/configs/ship_switcher_rules.json first, so later official updates to the
-        template never touch the user's file.
-        On error, disable the switcher instead of crashing the bot.
+    def reset_page(self):
+        """Forget the list page: call it whenever a list is (re)opened from its first page."""
+        self.current_page = 1
+
+    def ships_in_list_order(self) -> list[Ship]:
+        """All ships in the order of the in-game ship list (level descending)."""
+        temp_list = sorted(
+            shp.ships.ship_pool.values(),
+            key=lambda item: (item.sort_id, item.production_id),
+        )
+        return sorted(temp_list, key=lambda s: s.level, reverse=True)
+
+    def apply(self, actions) -> bool:
         """
-        self.ruleset = self.profile = None
-        self._load_attempted = False
+        Run switch actions in order (objects with ``slot`` and ``ship``; ship None = remove).
 
-        ss_cfg = cfg.config.ship_switcher
-        if not ss_cfg.enabled:
-            return
-
-        self._load_attempted = True
-        name = getattr(ss_cfg, "profile", None)
-
-        try:
-            try:
-                data = JsonData.load_json(RULES_FILE)
-            except FileNotFoundError:
-                Log.log_warn("ship_switcher_rules.json not found, creating it from the template.")
-                data = JsonData.load_json(TEMPLATE_RULES_FILE)
-                JsonData.dump_json(data, RULES_FILE)
-
-            self.ruleset = parse_rules(data)
-            self.profile = self.ruleset.get(name)
-            Log.log_msg(f"Ship Switcher profile: {name}")
-        except (RuleError, OSError, ValueError) as e:
-            self.ruleset = self.profile = None
-            Log.log_error(f"Ship Switcher rules not loaded: {e}")
-
-    # ───────────── planning (pure logic, no GUI) ─────────────
-    def _build_context(self) -> PlanContext:
-        fleet_ships = list(flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][1].ships)
-        active_ids = {s.production_id for s in fleet_ships}
-        other_ids = {s.production_id for s in flt.fleets.ships_in_fleets} - active_ids
-        repairing = set(rep.repair.ships_under_repair)
-
-        pool = [
-            s
-            for s in self._local_ships_sorted_by_levels
-            if s.production_id in active_ids
-            or (s.production_id not in other_ids and s.production_id not in repairing)
-        ]
-        return PlanContext(fleet_ships, pool, len(repairing))
-
-    def get_ship_switch_list(self):
+        Later actions were computed assuming the previous one succeeded, so stop at the first
+        failure and let the caller plan again next cycle. Returns True when all actions ran.
         """
-        Return the actions to execute in order:
-          {"slot_id": int, "ship": Ship | None (None = remove), "idx": -1 (remove) | None}
-        An empty list means the fleet already satisfies the rules; nothing to do.
-        """
-        if not cfg.config.ship_switcher.enabled:
-            return []
-        if not self._load_attempted:  # enabled after startup: load the rules lazily
-            self.reload_rules()
-        if self.profile is None:
-            return []
+        for action in actions:
+            if not self.switch_slot(action.slot, action.ship):
+                Log.log_warn(
+                    f"Switch of slot {action.slot} failed; aborting remaining switches."
+                )
+                return False
+        return True
 
-        ctx = self._build_context()
-        variant, target = plan(self.profile, ctx, MAX_SLOTS)
-
-        if target is None:
-            Log.log_debug_1(f"Ship Switcher: no applicable plan (variant={variant}).")
-            return []
-        if not target:
-            Log.log_warn("Ship Switcher: plan would empty the fleet; aborted.")
-            return []
-
-        actions = diff(ctx.fleet, target)
-        if actions:
-            Log.log_msg(f"Need to switch ships (variant: {variant}).")
-        return [
-            {
-                "slot_id": a.slot,
-                "ship": a.ship,
-                "idx": -1 if a.ship is None else None,
-            }
-            for a in actions
-        ]
-
-    # ───────────── execution ─────────────
     def switch_slot(self, slot, ship: Ship):
         """
         method to switch a slot to a specified ship
@@ -156,29 +86,9 @@ class ShipSwitcherCore(object):
                 return False
         return True
 
-    def switch_ships(self, switch_list):
-        for info in switch_list:
-            if not self.switch_slot(info["slot_id"], info["ship"]):
-                # Later actions were computed assuming the previous one succeeded, so abort and re-plan next cycle
-                Log.log_warn(
-                    f"Switch of slot {info['slot_id']} failed; aborting remaining switches."
-                )
-                break
-
-        """Check if next combat possible, since new ship is switched in"""
-        """Refresh home to update ship list"""
-        if switch_list:
-            com.combat.set_next_sortie_time(override=True)
-            nav.navigate.to("refresh_home")
-            api.api.update_from_api({KCSAPIEnum.PORT})
-
-    def goto(self):
-        nav.navigate.to("fleetcomp")
-        self.current_page = 1
-
-    # ───────────── GUI operations (unchanged from the old version) ─────────────
+    # ───────────── GUI operations (unchanged) ─────────────
     def _get_ship_list_index(self, ship: Ship):
-        ship_list = self._local_ships_sorted_by_levels
+        ship_list = self.ships_in_list_order()
 
         for i in range(len(ship_list)):
             if ship_list[i].production_id == ship.production_id:
@@ -356,21 +266,11 @@ class ShipSwitcherCore(object):
         return False
 
     @property
-    def _local_ships_sorted_by_levels(self) -> list[Ship]:
-
-        temp_list = sorted(
-            shp.ships.ship_pool.values(),
-            key=lambda item: (item.sort_id, item.production_id),
-        )
-        temp_list = sorted(temp_list, key=lambda s: s.level, reverse=True)
-
-        return temp_list
-
-    @property
     def _local_ships_sorted_by_class(self) -> list[Ship]:
         return sorted(
             [shp.ships.ship_pool[s] for s in shp.ships.ship_pool],
             key=lambda ship: (ship.sort_id, ship.production_id),
         )
+
 
 ship_switcher = ShipSwitcherCore()

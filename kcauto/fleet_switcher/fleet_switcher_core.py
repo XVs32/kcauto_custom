@@ -25,6 +25,7 @@ from constants import (
 )
 from fleet.fleet import Fleet
 from fleet.noro6 import Noro6
+from fleet_switcher.rotation_context import build_plan_context
 from fleet_switcher.equipment_allocator import (
     EquipmentAllocationFailure,
     EquipmentAllocationResult,
@@ -37,6 +38,9 @@ from fleet_switcher.equipment_allocator import (
     FleetTarget,
     MovableEquipment,
 )
+from ship_rotation.engine import RuleError, plan
+from ship_rotation.loader import load_ruleset
+from ship_switcher.diff import diff
 from ships.ship import Ship
 from kca_enums.fleet import FleetEnum
 from kca_enums.fleet_modes import FleetModeEnum
@@ -50,9 +54,14 @@ class EquipmentRequirementError(Exception):
     pass
 
 
+ROTATION_MAX_SLOTS = 6
+
+
 class FleetSwitcherCore(object):
     max_presets = 0
     next_combat_preset = None
+    _rotation_profile = None
+    _rotation_profile_name = None
 
     presets = {}
     custom_presets = {}
@@ -151,6 +160,63 @@ class FleetSwitcherCore(object):
         elif context == "expedition":
             preset_id = AUTO_PRESET
         return preset_id
+
+    # ───────────── ship rotation (rule-based ship switching) ─────────────
+    def _get_rotation_profile(self, name):
+        """The selected profile; (re)loaded when the profile name changes. None if it cannot be loaded."""
+        if name != self._rotation_profile_name:
+            self._rotation_profile = None
+            self._rotation_profile_name = name
+            try:
+                self._rotation_profile = load_ruleset().get(name)
+                Log.log_msg(f"Ship Rotation profile: {name}")
+            except (RuleError, OSError, ValueError) as e:
+                Log.log_error(f"Ship Rotation profiles not loaded: {e}")
+        return self._rotation_profile
+
+    def plan_ship_rotation(self):
+        """
+        The switch actions that bring the active fleet in line with the selected Ship Rotation profile
+        (objects with ``slot`` and ``ship``; ship None = remove). An empty list means there is nothing
+        to do. Reads game state only, never touches the GUI.
+
+        Ship rotation runs after the preset switching of the same loop and does not move equipment:
+        ships keep what they carry.
+        """
+        rotation_cfg = cfg.config.ship_rotation
+        if not rotation_cfg.enabled:
+            return []
+
+        profile = self._get_rotation_profile(rotation_cfg.profile)
+        if profile is None:
+            return []
+
+        ctx = build_plan_context()
+        variant, target = plan(profile, ctx, ROTATION_MAX_SLOTS)
+
+        if target is None:
+            Log.log_debug_1(f"Ship Rotation: no applicable plan (variant={variant}).")
+            return []
+        if not target:
+            Log.log_warn("Ship Rotation: plan would empty the fleet; aborted.")
+            return []
+
+        actions = diff(ctx.fleet, target)
+        if actions:
+            Log.log_msg(f"Need to switch ships (variant: {variant}).")
+        return actions
+
+    def apply_ship_rotation(self, actions):
+        """Run the actions of ``plan_ship_rotation`` (from the home screen), then refresh what depends on the fleet."""
+        self.goto()
+        success = ssw.ship_switcher.apply(actions)
+
+        # Check if next combat possible, since new ship is switched in,
+        # then refresh home to update the ship list
+        com.combat.set_next_sortie_time(override=True)
+        nav.navigate.to("refresh_home")
+        api.api.update_from_api({KCSAPIEnum.PORT})
+        return success
 
     def goto(self):
         ssw.ship_switcher.goto()
@@ -679,7 +745,7 @@ class FleetSwitcherCore(object):
                         return False
 
                     Log.log_msg(f"Switching to {ship.name_jp} for develop.")
-                ssw.ship_switcher.current_page = 1
+                ssw.ship_switcher.reset_page()
                 ssw.ship_switcher.switch_slot(1, ship)
             elif context == "factory_build":
                 build_sec = cfg.config.factory.build_secretary
@@ -697,7 +763,7 @@ class FleetSwitcherCore(object):
                         return False
 
                     Log.log_msg(f"Switching to {ship.name_jp} for construction.")
-                ssw.ship_switcher.current_page = 1
+                ssw.ship_switcher.reset_page()
                 ssw.ship_switcher.switch_slot(1, ship)
         elif preset_id == None:
             Log.log_debug_1(f"Fleet switch disabled.")
@@ -1161,7 +1227,7 @@ class FleetSwitcherCore(object):
             click_ship_in_equipment_page(i)
 
             first_load = True
-            ssw.ship_switcher.current_page = 1
+            ssw.ship_switcher.reset_page()
 
             available_equipment_list = fleet.ships[i].available_equipments
 

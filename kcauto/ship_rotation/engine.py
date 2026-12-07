@@ -1,10 +1,12 @@
 """
-Ship Switcher rule engine (pure logic: no GUI and no other kcauto modules, so it can be tested alone).
+Ship Rotation engine (pure logic: no GUI and no game state, so it can be tested alone).
 
-Pipeline:  JSON rules --parse--> Profile --plan(ctx)--> target fleet (compact list)
-                                         --diff(current, target)--> GUI actions to execute
+Pipeline:  profiles (JSON) --parse_rules--> RuleSet --plan(ctx)--> target fleet (compact list)
 
-See RULES_GUIDE.md for the full description. Summary of the JSON format:
+Turning the target fleet into GUI actions (ship_switcher.diff) and running them
+(ship_switcher) is done by fleet_switcher, which is the only entry point.
+
+See README.md in this folder for the full description. Summary of the JSON format:
 
 {
   "<profile name>": [                          # a profile is a list of variants
@@ -325,35 +327,3 @@ def plan(variants, ctx, max_slots=6):
             used.add(ship.production_id)
             target.append(ship)
     return variant.name, target
-
-
-@dataclass
-class Action:
-    slot: int          # 1-based
-    ship: object       # None = remove the ship in this slot
-
-
-def diff(current, target):
-    """
-    Minimal action list that turns `current` into `target`, simulating the game's behaviour:
-      - choosing a ship that is in another slot of the same fleet = swap the two slots
-      - choosing a ship that is not in the fleet = replace that slot / append at the end
-      - removing a slot = the ships behind it move forward
-    """
-    cur, actions = list(current), []
-    for i, want in enumerate(target):
-        if i < len(cur) and cur[i].production_id == want.production_id:
-            continue
-        ids = [s.production_id for s in cur]
-        if want.production_id in ids:
-            j = ids.index(want.production_id)
-            cur[i], cur[j] = cur[j], cur[i]
-        elif i < len(cur):
-            cur[i] = want
-        else:
-            cur.append(want)
-        actions.append(Action(i + 1, want))
-    while len(cur) > len(target):
-        actions.append(Action(len(target) + 1, None))
-        cur.pop(len(target))
-    return actions
