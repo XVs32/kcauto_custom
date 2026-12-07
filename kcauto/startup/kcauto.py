@@ -12,6 +12,7 @@ import quest.quest_core as qst
 import repair.repair_core as rep
 import resupply.resupply_core as res
 import scheduler.scheduler_core as sch
+import ship_rotation.ship_rotation_core as rot
 import ships.ships_core as shp
 import ships.equipment_core as equ
 import stats.stats_core as sts
@@ -559,11 +560,12 @@ class Kcauto(object):
 
     def run_ship_rotation_logic(self, back_to_home=False):
 
-        actions = fsw.fleet_switcher.plan_ship_rotation()
+        ship_list = rot.ship_rotation.plan()
 
-        if actions:
+        if ship_list:
             nav.navigate.to("home")
-            fsw.fleet_switcher.apply_ship_rotation(actions)
+            fsw.fleet_switcher.apply_ship_list(ship_list)
+            rot.ship_rotation.on_switched()
             self.handle_back_to_home(back_to_home)
             if not back_to_home:
                 self.end_loop_at_port = True

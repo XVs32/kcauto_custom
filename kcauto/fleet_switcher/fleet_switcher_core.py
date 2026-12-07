@@ -25,7 +25,6 @@ from constants import (
 )
 from fleet.fleet import Fleet
 from fleet.noro6 import Noro6
-from fleet_switcher.rotation_context import build_plan_context
 from fleet_switcher.equipment_allocator import (
     EquipmentAllocationFailure,
     EquipmentAllocationResult,
@@ -38,9 +37,7 @@ from fleet_switcher.equipment_allocator import (
     FleetTarget,
     MovableEquipment,
 )
-from ship_rotation.engine import RuleError, plan
-from ship_rotation.loader import load_ruleset
-from ship_switcher.diff import diff
+from fleet_switcher.diff import diff
 from ships.ship import Ship
 from kca_enums.fleet import FleetEnum
 from kca_enums.fleet_modes import FleetModeEnum
@@ -54,14 +51,9 @@ class EquipmentRequirementError(Exception):
     pass
 
 
-ROTATION_MAX_SLOTS = 6
-
-
 class FleetSwitcherCore(object):
     max_presets = 0
     next_combat_preset = None
-    _rotation_profile = None
-    _rotation_profile_name = None
 
     presets = {}
     custom_presets = {}
@@ -161,59 +153,27 @@ class FleetSwitcherCore(object):
             preset_id = AUTO_PRESET
         return preset_id
 
-    # ───────────── ship rotation (rule-based ship switching) ─────────────
-    def _get_rotation_profile(self, name):
-        """The selected profile; (re)loaded when the profile name changes. None if it cannot be loaded."""
-        if name != self._rotation_profile_name:
-            self._rotation_profile = None
-            self._rotation_profile_name = name
-            try:
-                self._rotation_profile = load_ruleset().get(name)
-                Log.log_msg(f"Ship Rotation profile: {name}")
-            except (RuleError, OSError, ValueError) as e:
-                Log.log_error(f"Ship Rotation profiles not loaded: {e}")
-        return self._rotation_profile
-
-    def plan_ship_rotation(self):
+    def apply_ship_list(self, ship_list):
         """
-        The switch actions that bring the active fleet in line with the selected Ship Rotation profile
-        (objects with ``slot`` and ``ship``; ship None = remove). An empty list means there is nothing
-        to do. Reads game state only, never touches the GUI.
+        Make fleet ``ship_list.fleet_id`` hold exactly ``ship_list.ships``, in that order. Equipment is not touched.
 
-        Ship rotation runs after the preset switching of the same loop and does not move equipment:
-        ships keep what they carry.
+        Ships are moved with as few steps as possible (see diff.py). The steps assume the previous one worked,
+        so the first failure stops the list; whoever builds the ship list plans again next cycle.
+        The game state is refreshed afterwards in any case. Returns True when every step ran.
         """
-        rotation_cfg = cfg.config.ship_rotation
-        if not rotation_cfg.enabled:
-            return []
-
-        profile = self._get_rotation_profile(rotation_cfg.profile)
-        if profile is None:
-            return []
-
-        ctx = build_plan_context()
-        variant, target = plan(profile, ctx, ROTATION_MAX_SLOTS)
-
-        if target is None:
-            Log.log_debug_1(f"Ship Rotation: no applicable plan (variant={variant}).")
-            return []
-        if not target:
-            Log.log_warn("Ship Rotation: plan would empty the fleet; aborted.")
-            return []
-
-        actions = diff(ctx.fleet, target)
-        if actions:
-            Log.log_msg(f"Need to switch ships (variant: {variant}).")
-        return actions
-
-    def apply_ship_rotation(self, actions):
-        """Run the actions of ``plan_ship_rotation`` (from the home screen), then refresh what depends on the fleet."""
         self.goto()
-        success = ssw.ship_switcher.apply(actions)
+        active_fleet = flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][ship_list.fleet_id]
+        active_fleet.select()
 
-        # Check if next combat possible, since new ship is switched in,
-        # then refresh home to update the ship list
-        com.combat.set_next_sortie_time(override=True)
+        success = True
+        for action in diff(list(active_fleet.ships), list(ship_list.ships)):
+            if not ssw.ship_switcher.switch_slot(action.slot, action.ship):
+                Log.log_warn(
+                    f"Switch of slot {action.slot} failed; aborting remaining switches."
+                )
+                success = False
+                break
+
         nav.navigate.to("refresh_home")
         api.api.update_from_api({KCSAPIEnum.PORT})
         return success

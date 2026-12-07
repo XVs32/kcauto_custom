@@ -3,6 +3,7 @@
 It knows how to put a ship in a slot, remove a ship, and pick a row of the ship / equipment lists.
 *What* the fleet should look like is decided by fleet_switcher (presets, ship rotation); this module
 reads no config, no rules, and does nothing after the clicks (the caller refreshes the home screen etc.).
+Working out which clicks are needed to reach a target fleet is fleet_switcher's job (fleet_switcher/diff.py).
 """
 
 from util.pyvisauto import Region
@@ -44,21 +45,6 @@ class ShipSwitcherCore(object):
             key=lambda item: (item.sort_id, item.production_id),
         )
         return sorted(temp_list, key=lambda s: s.level, reverse=True)
-
-    def apply(self, actions) -> bool:
-        """
-        Run switch actions in order (objects with ``slot`` and ``ship``; ship None = remove).
-
-        Later actions were computed assuming the previous one succeeded, so stop at the first
-        failure and let the caller plan again next cycle. Returns True when all actions ran.
-        """
-        for action in actions:
-            if not self.switch_slot(action.slot, action.ship):
-                Log.log_warn(
-                    f"Switch of slot {action.slot} failed; aborting remaining switches."
-                )
-                return False
-        return True
 
     def switch_slot(self, slot, ship: Ship):
         """
