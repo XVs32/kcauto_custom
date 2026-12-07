@@ -3,10 +3,7 @@ Ship Rotation engine (pure logic: no GUI and no game state, so it can be tested 
 
 Pipeline:  profiles (JSON) --parse_rules--> RuleSet --plan(ctx)--> target fleet (compact list)
 
-Turning the target fleet into GUI actions (ship_switcher.diff) and running them
-(ship_switcher) is done by fleet_switcher, which is the only entry point.
-
-See README.md in this folder for the full description. Summary of the JSON format:
+ship_rotation_core wraps the result in a ShipList; fleet_switcher makes the fleet match it.
 
 {
   "<profile name>": [                          # a profile is a list of variants
