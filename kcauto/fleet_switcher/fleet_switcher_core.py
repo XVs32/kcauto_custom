@@ -1,16 +1,12 @@
 from collections.abc import Sequence
 from util.pyvisauto import Region
 from sys import exit
-from random import choice
 from random import randrange
 from typing import Optional
 
 import api.api_core as api
 import config.config_core as cfg
-import combat.combat_core as com
-import pvp.pvp_core as pvp
 import repair.repair_core as rep
-import expedition.expedition_core as exp
 import fleet.fleet_core as flt
 import nav.nav as nav
 import ship_switcher.ship_switcher_core as ssw
@@ -18,7 +14,6 @@ import ships.ships_core as shp
 import ships.equipment_core as equ
 import util.kca as kca_u
 from constants import (
-    AUTO_PRESET,
     OTHER_FLEET_ID,
     EXPEDITION_DRUM_MODEL_ID,
     EXPEDITION_LANDING_CRAFT_MODEL_ID,
@@ -37,7 +32,6 @@ from fleet_switcher.equipment_allocator import (
     FleetTarget,
     MovableEquipment,
 )
-from fleet_switcher.diff import diff
 from ships.ship import Ship
 from kca_enums.fleet import FleetEnum
 from kca_enums.fleet_modes import FleetModeEnum
@@ -53,7 +47,6 @@ class EquipmentRequirementError(Exception):
 
 class FleetSwitcherCore(object):
     max_presets = 0
-    next_combat_preset = None
 
     presets = {}
     custom_presets = {}
@@ -65,7 +58,6 @@ class FleetSwitcherCore(object):
         self.equipment_plan = EquipmentPlan()
         self.is_noro6_validated = False
         self.equipment_allocator = EquipmentAllocator()
-        self._set_next_combat_preset()
 
     def update_fleetpreset_data(self, data):
         # print("update_fleetpreset_data")
@@ -77,10 +69,6 @@ class FleetSwitcherCore(object):
                 for ship_id in data["api_deck"][preset_id]["api_ship"]
                 if ship_id > -1
             ]
-
-    def _set_next_combat_preset(self):
-        if len(cfg.config.combat.fleet_presets) > 0:
-            self.next_combat_preset = choice(cfg.config.combat.fleet_presets)
 
     def validate_noro6_presets(self):
         if self.is_noro6_validated:
@@ -141,42 +129,111 @@ class FleetSwitcherCore(object):
                     f"{failure.requirement.model_id} ({equipment.name}) "
                 )
 
-    def _get_next_preset_id(self, context):
-        preset_id = None
-        if context == "combat":
-            preset_id = self.next_combat_preset
-        elif context == "pvp":
-            preset_id = cfg.config.pvp.fleet_preset
-        elif context == "factory_develop" or context == "factory_build":
-            preset_id = AUTO_PRESET
-        elif context == "expedition":
-            preset_id = AUTO_PRESET
-        return preset_id
-
-    def apply_ship_list(self, ship_list):
+    def apply(self, target) -> bool:
         """
-        Make fleet ``ship_list.fleet_id`` hold exactly ``ship_list.ships``, in that order. Equipment is not touched.
+        Make the game match ``target``: a list of Fleet to make up (the fleet_id of each is the fleet to change),
+        or the number of a fleet preset stored in the game. Returns True when everything was done; the first failure
+        stops it. The equipment plan of the fleets that move equipment is kept for ``verify_equipment_plan``.
 
-        Ships are moved with as few steps as possible (see diff.py). The steps assume the previous one worked,
-        so the first failure stops the list; whoever builds the ship list plans again next cycle.
-        The game state is refreshed afterwards in any case. Returns True when every step ran.
+        The flags of a Fleet decide what is done, see Fleet: ``keep_equipment`` (False: plan, unload and load
+        equipment) and ``keep_rest`` (True: only the first slots are changed).
         """
+        self.equipment_plan = EquipmentPlan()
         self.goto()
-        active_fleet = flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][ship_list.fleet_id]
-        active_fleet.select()
 
-        success = True
-        for action in diff(list(active_fleet.ships), list(ship_list.ships)):
-            if not ssw.ship_switcher.switch_slot(action.slot, action.ship):
-                Log.log_warn(
-                    f"Switch of slot {action.slot} failed; aborting remaining switches."
+        if isinstance(target, int):
+            return self.load_ingame_preset(target)
+
+        equipment_targets = [(f.fleet_id, f) for f in target if not f.keep_equipment]
+        if equipment_targets:
+            if not self._prepare_context_equipment_plan(equipment_targets):
+                return False
+            if not self._unload_target_fleets_before_custom_switch(equipment_targets):
+                return False
+
+        for fleet in target:
+            switch = (
+                self._switch_to_custom_fleet
+                if fleet.keep_equipment
+                else self._switch_to_custom_fleet_with_equipment
+            )
+            if not switch(fleet.fleet_id, fleet):
+                return False
+        return True
+
+    def set_combined_mode(self, mode: FleetModeEnum):
+        """Leave the game in the given combined fleet mode (merge fleet 2 into fleet 1, or cancel the merge)."""
+        if mode != flt.fleets.combined_flag:
+            nav.navigate.to("fleetcomp")
+            if (
+                flt.fleets.combined_flag == FleetModeEnum.CTF
+                or flt.fleets.combined_flag == FleetModeEnum.STF
+                or flt.fleets.combined_flag == FleetModeEnum.TCF
+            ):
+                kca_u.kca.click_existing(
+                    "upper_left", f"fleet|combine_cancel.png"
                 )
-                success = False
-                break
 
-        nav.navigate.to("refresh_home")
-        api.api.update_from_api({KCSAPIEnum.PORT})
-        return success
+            if (
+                mode == FleetModeEnum.CTF
+                or mode == FleetModeEnum.STF
+                or mode == FleetModeEnum.TCF
+            ):
+                Log.log_msg(
+                    f"Switching to {mode.display_name} mode."
+                )
+
+                # merge fleet #2 to fleet #1
+                self._active_fleets[2].select()
+                start_region = kca_u.kca.find(
+                    "top_submenu", f"fleet|fleet_2_active.png"
+                )
+                end_region = kca_u.kca.find("top_submenu", f"fleet|fleet_1.png")
+                kca_u.kca.drag(start_region, end_region)
+
+                if mode == FleetModeEnum.CTF:
+                    kca_u.kca.click_existing("center", f"fleet|ctf.png")
+                elif mode == FleetModeEnum.STF:
+                    kca_u.kca.click_existing("center", f"fleet|stf.png")
+                elif mode == FleetModeEnum.TCF:
+                    kca_u.kca.click_existing("center", f"fleet|tcf.png")
+
+                kca_u.kca.click_existing("lower", f"fleet|combine_fleet.png")
+
+    def load_ingame_preset(self, preset_id: int) -> bool:
+        """Load a fleet preset stored in the game (the preset menu of the fleet composition screen)."""
+        Log.log_msg(f"Switching to Fleet Preset {preset_id}.")
+        if preset_id not in self.presets:
+            Log.log_error(
+                f"Fleet Preset {preset_id} is not specified in-game. Please "
+                f"check your config."
+            )
+            exit(1)
+
+        """open preset menu"""
+        kca_u.kca.click_existing(
+            "lower_left", "fleetswitcher|fleetswitch_submenu.png"
+        )
+        kca_u.kca.wait("lower_left", "fleetswitcher|fleetswitch_submenu_exit.png")
+
+        list_idx = (preset_id if preset_id < 5 else 5) - 1
+        idx_offset = preset_id - 5
+        if idx_offset > 0:
+            self._scroll_preset_list(idx_offset)
+
+        kca_u.kca.r["top"].hover()
+        preset_idx_region = Region(410, 275 + (list_idx * 76), 70, 45)
+        kca_u.kca.click_existing(
+            preset_idx_region, "fleetswitcher|fleetswitch_button.png"
+        )
+        if kca_u.kca.exists("left", "fleetswitcher|fleetswitch_fail_check.png"):
+            Log.log_error(
+                f"Could not switch in fleet preset {preset_id}. Please check "
+                f"your config and fleet presets."
+            )
+            exit(1)
+        Log.log_msg(f"Fleet Preset {preset_id} loaded.")
+        return True
 
     def goto(self):
         ssw.ship_switcher.goto()
@@ -263,12 +320,18 @@ class FleetSwitcherCore(object):
         )
         return equ.equipment.free_equipment_initialized
 
-    def _get_movable_equipment_pool(self, context: str) -> list[MovableEquipment]:
-        reserved_expedition_fleet_ids = (
-            {fleet.fleet_id for fleet in flt.fleets.expedition_fleets}
-            if context in ("combat", "pvp")
-            else set()
-        )
+    def _protected_fleet_ids(self, targets: list[tuple[int, Fleet]]) -> set[int]:
+        """Fleets whose equipment must not be borrowed: a combat fleet never takes it from the expedition fleets."""
+        if not any(fleet.fleet_type == FleetEnum.COMBAT for _, fleet in targets):
+            return set()
+        return {fleet.fleet_id for fleet in flt.fleets.expedition_fleets} - {
+            fleet_id for fleet_id, _ in targets
+        }
+
+    def _get_movable_equipment_pool(
+        self, targets: list[tuple[int, Fleet]]
+    ) -> list[MovableEquipment]:
+        reserved_expedition_fleet_ids = self._protected_fleet_ids(targets)
         movable_equipment = [
             MovableEquipment(equipment, None)
             for equipment in equ.equipment.equipment_pool[equ.equipment.FREE]
@@ -418,7 +481,6 @@ class FleetSwitcherCore(object):
     def _prepare_context_equipment_plan(
         self,
         targets: list[tuple[int, Fleet]],
-        context: str,
     ) -> bool:
         target_fleets = [target_fleet for _, target_fleet in targets]
         if not target_fleets:
@@ -428,7 +490,7 @@ class FleetSwitcherCore(object):
         if not self._ensure_free_equipment_data_loaded(target_fleets):
             return False
 
-        movable_equipments = self._get_movable_equipment_pool(context)
+        movable_equipments = self._get_movable_equipment_pool(targets)
         try:
             allocation = self._allocate_target_equipment(targets, movable_equipments)
         except EquipmentRequirementError as error:
@@ -543,230 +605,12 @@ class FleetSwitcherCore(object):
 
         return True
 
-    def switch_fleet(self, context):
-        self.equipment_plan = EquipmentPlan()
-        self.goto()
-        preset_id = self._get_next_preset_id(context)
-
-        if preset_id == AUTO_PRESET:
-            if context == "combat":
-                Log.log_msg(
-                    f"Switching to Fleet Preset for {cfg.config.combat.sortie_map.display_name}."
-                )
-
-                fleet_list = self._get_fleet_preset(cfg.config.combat.sortie_map.value)
-                if fleet_list is None:
-                    return False
-
-                # Avoiding load process of fleet 2, 3 messing up fleet 1
-                # Combat is a property, sort does not saved inside it
-                rev_fleet_id = flt.fleets.combat_fleets_id.copy()
-                rev_fleet_id.sort(reverse=True)
-                combat_targets = []
-
-                for combat_fleet_id in rev_fleet_id:
-                    target_fleet_id = 1 if combat_fleet_id == 3 else combat_fleet_id
-                    combat_targets.append(
-                        (combat_fleet_id, fleet_list[target_fleet_id])
-                    )
-
-                if not self._prepare_context_equipment_plan(combat_targets, context):
-                    return False
-
-                if not self._unload_target_fleets_before_custom_switch(combat_targets):
-                    return False
-
-                for combat_fleet_id, target_fleet in combat_targets:
-                    if not self._switch_to_custom_fleet_with_equipment(
-                        combat_fleet_id, target_fleet
-                    ):
-                        return False
-
-                nav.navigate.to("refresh_home")
-
-                if cfg.config.combat.fleet_mode != flt.fleets.combined_flag:
-                    nav.navigate.to("fleetcomp")
-                    if (
-                        flt.fleets.combined_flag == FleetModeEnum.CTF
-                        or flt.fleets.combined_flag == FleetModeEnum.STF
-                        or flt.fleets.combined_flag == FleetModeEnum.TCF
-                    ):
-                        kca_u.kca.click_existing(
-                            "upper_left", f"fleet|combine_cancel.png"
-                        )
-
-                    if (
-                        cfg.config.combat.fleet_mode == FleetModeEnum.CTF
-                        or cfg.config.combat.fleet_mode == FleetModeEnum.STF
-                        or cfg.config.combat.fleet_mode == FleetModeEnum.TCF
-                    ):
-                        Log.log_msg(
-                            f"Switching to {cfg.config.combat.fleet_mode.display_name} mode."
-                        )
-
-                        # merge fleet #2 to fleet #1
-                        self._active_fleets[2].select()
-                        start_region = kca_u.kca.find(
-                            "top_submenu", f"fleet|fleet_2_active.png"
-                        )
-                        end_region = kca_u.kca.find("top_submenu", f"fleet|fleet_1.png")
-                        kca_u.kca.drag(start_region, end_region)
-
-                        if cfg.config.combat.fleet_mode == FleetModeEnum.CTF:
-                            kca_u.kca.click_existing("center", f"fleet|ctf.png")
-                        elif cfg.config.combat.fleet_mode == FleetModeEnum.STF:
-                            kca_u.kca.click_existing("center", f"fleet|stf.png")
-                        elif cfg.config.combat.fleet_mode == FleetModeEnum.TCF:
-                            kca_u.kca.click_existing("center", f"fleet|tcf.png")
-
-                        kca_u.kca.click_existing("lower", f"fleet|combine_fleet.png")
-
-                """Check if next combat possible, since new ship is switched in"""
-                """Refresh home to update ship list"""
-                com.combat.set_next_sortie_time(override=True)
-
-            elif context == "pvp":
-                Log.log_msg(f"Switching to PvP Preset.")
-
-                fleet_list = self._get_fleet_preset(
-                    pvp.pvp.next_pvp_quest.name + "-pvp"
-                )
-                if fleet_list is None:
-                    return False
-
-                pvp_targets = [(1, fleet_list[1])]
-                if not self._prepare_context_equipment_plan(pvp_targets, context):
-                    return False
-
-                if not self._unload_target_fleets_before_custom_switch(pvp_targets):
-                    return False
-
-                if not self._switch_to_custom_fleet_with_equipment(1, fleet_list[1]):
-                    return False
-
-            elif context == "expedition":
-                Log.log_msg(f"Switching to Exp Preset.")
-
-                expedition_targets = []
-                fleet_id = flt.fleets.get_next_exp_fleet_id()
-
-                while (
-                    fleet_id != None and exp.expedition.exp_for_fleet[fleet_id] != None
-                ):
-                    DEFAULT_FLEET_ID = 1
-                    expedition = exp.expedition.exp_for_fleet[fleet_id]
-                    fleet_list = exp.expedition.generated_expedition_fleets.get(
-                        expedition
-                    )
-                    if fleet_list is None:
-                        fleet_list = self._get_fleet_preset(
-                            f"D-{expedition.expedition}"
-                        )
-
-                    if fleet_list is None:
-                        Log.log_error(
-                            f"No expedition fleet preset available for {expedition}."
-                        )
-                        return False
-
-                    target_fleet = fleet_list[DEFAULT_FLEET_ID]
-                    expedition_targets.append((fleet_id, target_fleet))
-                    fleet_id = flt.fleets.get_next_exp_fleet_id(fleet_id)
-
-                if expedition_targets and not self._prepare_context_equipment_plan(
-                    expedition_targets, context
-                ):
-                    return False
-
-                if not self._unload_target_fleets_before_custom_switch(
-                    expedition_targets
-                ):
-                    return False
-
-                for fleet_id, target_fleet in expedition_targets:
-                    if not self._switch_to_custom_fleet_with_equipment(
-                        fleet_id, target_fleet
-                    ):
-                        return False
-
-            elif context == "factory_develop":
-                develop_sec = cfg.config.factory.develop_secretary
-                if isinstance(develop_sec, ShipTypeEnum):
-                    ship = shp.ships.get_highest_level_ship_by_type(develop_sec)
-                    if ship is None:
-                        return False
-                    Log.log_msg(
-                        f"Switching to highest level {develop_sec.display_name} "
-                        f"({ship.name_jp}) for develop."
-                    )
-                else:
-                    ship = shp.ships.get_ship_from_production_id(develop_sec)
-                    if ship is None:
-                        return False
-
-                    Log.log_msg(f"Switching to {ship.name_jp} for develop.")
-                ssw.ship_switcher.reset_page()
-                ssw.ship_switcher.switch_slot(1, ship)
-            elif context == "factory_build":
-                build_sec = cfg.config.factory.build_secretary
-                if isinstance(build_sec, ShipTypeEnum):
-                    ship = shp.ships.get_highest_level_ship_by_type(build_sec)
-                    if ship is None:
-                        return False
-                    Log.log_msg(
-                        f"Switching to highest level {build_sec.display_name} "
-                        f"({ship.name_jp}) for construction."
-                    )
-                else:
-                    ship = shp.ships.get_ship_from_production_id(build_sec)
-                    if ship is None:
-                        return False
-
-                    Log.log_msg(f"Switching to {ship.name_jp} for construction.")
-                ssw.ship_switcher.reset_page()
-                ssw.ship_switcher.switch_slot(1, ship)
-        elif preset_id == None:
-            Log.log_debug_1(f"Fleet switch disabled.")
-        else:
-            Log.log_msg(f"Switching to Fleet Preset {preset_id}.")
-            if preset_id not in self.presets:
-                Log.log_error(
-                    f"Fleet Preset {preset_id} is not specified in-game. Please "
-                    f"check your config."
-                )
-                exit(1)
-
-            """open preset menu"""
-            kca_u.kca.click_existing(
-                "lower_left", "fleetswitcher|fleetswitch_submenu.png"
-            )
-            kca_u.kca.wait("lower_left", "fleetswitcher|fleetswitch_submenu_exit.png")
-
-            list_idx = (preset_id if preset_id < 5 else 5) - 1
-            idx_offset = preset_id - 5
-            if idx_offset > 0:
-                self._scroll_preset_list(idx_offset)
-
-            kca_u.kca.r["top"].hover()
-            preset_idx_region = Region(410, 275 + (list_idx * 76), 70, 45)
-            kca_u.kca.click_existing(
-                preset_idx_region, "fleetswitcher|fleetswitch_button.png"
-            )
-            if kca_u.kca.exists("left", "fleetswitcher|fleetswitch_fail_check.png"):
-                Log.log_error(
-                    f"Could not switch in fleet preset {preset_id}. Please check "
-                    f"your config and fleet presets."
-                )
-                exit(1)
-            Log.log_msg(f"Fleet Preset {preset_id} loaded.")
-
-            if context == "combat":
-                self._set_next_combat_preset()
-        return True
-
     def _is_custom_fleet_loaded(self, fleet_id, target_fleet: Fleet):
         active_fleet = flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][fleet_id]
-        return active_fleet.ship_ids == target_fleet.ship_ids
+        ship_ids = active_fleet.ship_ids
+        if target_fleet.keep_rest:  # only the first slots are the target's business
+            ship_ids = ship_ids[: target_fleet.size]
+        return ship_ids == target_fleet.ship_ids
 
     def _unload_target_fleets_before_custom_switch(
         self, targets: list[tuple[int, Fleet]]
@@ -813,10 +657,11 @@ class FleetSwitcherCore(object):
 
             empty_slot_count = 0
 
-            size = max(
-                flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][fleet_id].size,
-                custom_fleet.size,
-            )
+            size = custom_fleet.size
+            if not custom_fleet.keep_rest:  # the ships behind the target are removed
+                size = max(
+                    flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][fleet_id].size, size
+                )
 
             STRIKE_FLEET_SIZE = 7
             NORMAL_FLEET_SIZE = 6
@@ -947,25 +792,6 @@ class FleetSwitcherCore(object):
         while clicks < target_clicks:
             kca_u.kca.click_existing("lower_left", "global|scroll_next.png")
             clicks += 1
-
-    def _get_fleet_preset(self, key: str):
-        """
-        method to get the preset for combat or expedition
-        input:
-            key(string): the name of combat map(ex. Bm2-1-1)
-        """
-        fleet_list = flt.fleets.get_noro6_fleet_preset(key, warn=False)
-        if fleet_list is not None:
-            return fleet_list
-        else:
-            if key[0] == "B" or key[0] == "C":
-                quest_end = key.find("-")
-
-                Log.log_warn(
-                    f"Preset {str(key)} not found, use default {key[0] + key[quest_end:]}"
-                )
-                key = key[0] + key[quest_end:]
-            return flt.fleets.get_noro6_fleet_preset(key)
 
     @property
     def _idel_ships_sorted_by_equipment(self):
