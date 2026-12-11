@@ -13,6 +13,15 @@ from util.logger import Log
 
 
 class Fleet(object):
+    """A fleet of the game, or a fleet to be made up (the target of a fleet switch).
+
+    Two flags only matter for a target; fleet_switcher reads them:
+      keep_equipment: the ships keep what they carry. False: the ships carry the equipment they should get,
+                      and fleet_switcher plans, moves and loads it (Noro6 presets).
+      keep_rest:      the slots behind ``ships`` are left as they are. False: their ships are removed,
+                      so the fleet ends up with exactly ``ships``.
+    """
+
     fleet_id = None
     _fleet_type = None
     _enabled = False
@@ -21,13 +30,19 @@ class Fleet(object):
     _expedition_id = None
     ships: list[Ship] = []
     visual_health = []
+    keep_equipment = False
+    keep_rest = False
 
-    def __init__(self, fleet_id, fleet_type, enabled=True):
+    def __init__(
+        self, fleet_id, fleet_type, enabled=True, keep_equipment=False, keep_rest=False
+    ):
         Log.log_debug_1(f"Fleet {fleet_id} with type {fleet_type} init.")
         self.fleet_id = fleet_id
         self.enabled = enabled
         self.fleet_type = fleet_type
         self.ships: list[Ship] = []
+        self.keep_equipment = keep_equipment
+        self.keep_rest = keep_rest
 
     def update_ship_data(self):
         ship_ids = self.ship_ids
