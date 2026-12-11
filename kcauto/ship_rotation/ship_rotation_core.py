@@ -1,17 +1,21 @@
 """Ship rotation: decides which ships a fleet should hold, from the state of the ships.
 
-It only produces a ``ShipList``; making the fleet match it is fleet_switcher's job.
+It only decides; fleet_switcher carries it out (``plan`` -> ``fleet_switcher.apply`` -> ``on_switched``).
 Profiles are written in ``configs/ship_rotation_profiles.json`` (see README.md).
 """
 
 from typing import Optional
 
+import api.api_core as api
 import combat.combat_core as com
 import config.config_core as cfg
 import fleet.fleet_core as flt
 import repair.repair_core as rep
 import ships.ships_core as shp
-from fleet_switcher.ship_list import ShipList
+import nav.nav as nav
+from fleet.fleet import Fleet
+from kca_enums.fleet import FleetEnum
+from kca_enums.kcsapi_paths import KCSAPIEnum
 from ship_rotation import engine
 from util.json_data import JsonData
 from util.logger import Log
@@ -28,9 +32,9 @@ class ShipRotationCore(object):
     _profile = None
     _profile_name = None
 
-    def plan(self) -> Optional[ShipList]:
+    def plan(self) -> Optional[list[Fleet]]:
         """
-        The ships the fleet should hold, or None when there is nothing to do: rotation is off,
+        The fleet to make up (a list, as for any fleet switch), or None when there is nothing to do: rotation is off,
         the profile cannot be used, no variant applies, a required slot cannot be filled,
         or the fleet is already right. Reads the game state, never touches the GUI.
         """
@@ -55,10 +59,15 @@ class ShipRotationCore(object):
             return None
 
         Log.log_msg(f"Need to switch ships (variant: {variant}).")
-        return ShipList(FLEET_ID, tuple(target))
+        fleet = Fleet(FLEET_ID, FleetEnum.COMBAT, False, keep_equipment=True)
+        fleet.ships = target  # the ships keep what they carry; the ships behind the list are removed
+        return [fleet]
 
     def on_switched(self):
-        """Call after the fleet was switched: other ships mean the next sortie may be possible now."""
+        """Call after the fleet was switched: update what the bot knows, and check the next sortie."""
+        nav.navigate.to("refresh_home")
+        api.api.update_from_api({KCSAPIEnum.PORT})
+        # other ships mean the next sortie may be possible now
         com.combat.set_next_sortie_time(override=True)
 
     # ───────────── internals ─────────────

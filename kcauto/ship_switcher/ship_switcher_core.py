@@ -3,7 +3,7 @@
 It knows how to put a ship in a slot, remove a ship, and pick a row of the ship / equipment lists.
 *What* the fleet should look like is decided by fleet_switcher (presets, ship rotation); this module
 reads no config, no rules, and does nothing after the clicks (the caller refreshes the home screen etc.).
-Working out which clicks are needed to reach a target fleet is fleet_switcher's job (fleet_switcher/diff.py).
+Working out which clicks are needed to reach a target fleet is fleet_switcher's job.
 """
 
 from util.pyvisauto import Region
@@ -38,14 +38,6 @@ class ShipSwitcherCore(object):
         """Forget the list page: call it whenever a list is (re)opened from its first page."""
         self.current_page = 1
 
-    def ships_in_list_order(self) -> list[Ship]:
-        """All ships in the order of the in-game ship list (level descending)."""
-        temp_list = sorted(
-            shp.ships.ship_pool.values(),
-            key=lambda item: (item.sort_id, item.production_id),
-        )
-        return sorted(temp_list, key=lambda s: s.level, reverse=True)
-
     def switch_slot(self, slot, ship: Ship):
         """
         method to switch a slot to a specified ship
@@ -74,7 +66,7 @@ class ShipSwitcherCore(object):
 
     # ───────────── GUI operations (unchanged) ─────────────
     def _get_ship_list_index(self, ship: Ship):
-        ship_list = self.ships_in_list_order()
+        ship_list = self._local_ships_sorted_by_levels
 
         for i in range(len(ship_list)):
             if ship_list[i].production_id == ship.production_id:
@@ -250,6 +242,17 @@ class ShipSwitcherCore(object):
 
         Log.log_warn("Switch button not found after retries.")
         return False
+
+    @property
+    def _local_ships_sorted_by_levels(self) -> list[Ship]:
+
+        temp_list = sorted(
+            shp.ships.ship_pool.values(),
+            key=lambda item: (item.sort_id, item.production_id),
+        )
+        temp_list = sorted(temp_list, key=lambda s: s.level, reverse=True)
+
+        return temp_list
 
     @property
     def _local_ships_sorted_by_class(self) -> list[Ship]:
