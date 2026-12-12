@@ -86,8 +86,6 @@ ACTIONS: tuple[Action, ...] = (
 BY_ID = {a.id: a for a in ACTIONS}
 # Actions that used to exist; their overrides are ignored without a warning.
 RETIRED = frozenset({"save", "apply"})
-# Actions that were renamed: an override saved under the old id still applies (the new id wins when both exist).
-RENAMED = {"module.ship_switcher": "module.ship_rotation"}
 
 # Never assignable: navigation / editing keys and the modifier-free names Textual uses for them.
 RESERVED = frozenset(
@@ -214,9 +212,6 @@ class Keymap:
     # -- resolving ----------------------------------------------------- #
     def _resolve(self, overrides: Mapping[str, Any]) -> None:
         wanted: dict[str, str] = {}
-        overrides = {RENAMED[k]: v for k, v in overrides.items() if k in RENAMED} | {
-            k: v for k, v in overrides.items() if k not in RENAMED
-        }
         for action_id, raw in overrides.items():
             action = BY_ID.get(action_id)
             if action is None and action_id in RETIRED:
