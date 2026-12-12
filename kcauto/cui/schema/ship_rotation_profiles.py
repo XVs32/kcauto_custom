@@ -1,44 +1,33 @@
 """Ship Rotation profiles, read from the profiles file. Data layer, no UI dependency.
 
-The profiles file is looked up the way kcauto's ``ship_rotation`` module does it: the user's
-``configs/ship_rotation_profiles.json`` first, then ``template/configs/ship_rotation_profiles.json``.
-Only the profile *names* are read here (they are the top-level keys of the file); the rules
-themselves are validated by kcauto when it loads the file.
+The profiles file is managed by JsonData.load_or_create(): the user's
+``configs/ship_rotation_profiles.json`` is loaded first, and when it does not
+exist, it is created from ``template/configs/ship_rotation_profiles.json``.
 
-The feature used to be called ``ship_switcher`` (and before that it was "Akashi repair on/off"): the legacy key
-names are still understood by ``migrate`` so that an old config keeps its settings.
+Only the profile *names* are read here (they are the top-level keys of the file);
+the rules themselves are validated by kcauto when it loads the file.
+
+Assumes the process cwd is the kcauto project root (as required by the CUI).
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
 from ..i18n import t
+from ..util.json_data import JsonData
 
 ENABLED_KEY = "ship_rotation.enabled"
 PROFILE_KEY = "ship_rotation.profile"
 COMBAT_ENABLED_KEY = "combat.enabled"
 
-# Old names, read by ``migrate`` only
-LEGACY_ENABLED_KEY = "ship_switcher.enabled"
-LEGACY_PROFILE_KEY = "ship_switcher.profile"
-LEGACY_SLOTS_KEY = "ship_switcher.slots"
-_RENAMED = ((LEGACY_ENABLED_KEY, ENABLED_KEY), (LEGACY_PROFILE_KEY, PROFILE_KEY))
-
 DEFAULT_PROFILE = "akashi_repair"
+RULES_FILE = "configs|ship_rotation_profiles.json"
 
-# The user's copy first, then the template (the same order kcauto uses)
-RULES_FILES = (
-    "configs/ship_rotation_profiles.json",
-    "template/configs/ship_rotation_profiles.json",
-)
-
-_root: Optional[Path] = None
-_cache: dict[Path, tuple[tuple[int, int], "ProfileList"]] = {}
+_cache: dict[tuple[int, int], "ProfileList"] = {}
 
 
 @dataclass(frozen=True)
@@ -48,67 +37,72 @@ class ProfileList:
     error: Optional[str] = None  # the file exists but is unusable
 
 
-def configure(root: Any) -> None:
-    """Set the kcauto root directory explicitly (default: found automatically, see ``find_root``)."""
-    global _root
-    _root = Path(root) if root else None
-    _cache.clear()
-
-
-def find_root() -> Path:
-    """The kcauto root: the closest parent directory of this file that has ``template/configs``."""
-    if _root is not None:
-        return _root
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "template" / "configs").is_dir():
-            return parent
-    return Path.cwd()
-
-
-def load(root: Any = None) -> ProfileList:
+def load() -> ProfileList:
     """Read the available profiles. The result is cached until the file changes."""
-    base = Path(root) if root is not None else find_root()
-    for relative in RULES_FILES:
-        path = base / relative
-        if path.is_file():
-            return _read(path, relative)
-    return ProfileList()
+    path = Path(*RULES_FILE.split("|"))
+    relative = RULES_FILE.replace("|", "/")
 
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        stat = None
+    except OSError as exc:
+        return ProfileList(
+            (),
+            relative,
+            t("cannot read {file}: {error}", file=relative, error=exc),
+        )
 
-def _read(path: Path, relative: str) -> ProfileList:
+    if stat is not None:
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        cached = _cache.get(stamp)
+        if cached is not None:
+            return cached
+
+    try:
+        data, _ = JsonData.load_or_create(RULES_FILE)
+    except FileNotFoundError:
+        return ProfileList()
+    except (OSError, ValueError) as exc:
+        return ProfileList(
+            (),
+            relative,
+            t("cannot read {file}: {error}", file=relative, error=exc),
+        )
+
+    result = _parse(data, relative)
+
     try:
         stat = path.stat()
     except OSError:
-        return ProfileList()
+        return result
+
     stamp = (stat.st_mtime_ns, stat.st_size)
-    cached = _cache.get(path)
-    if cached is not None and cached[0] == stamp:
-        return cached[1]
-
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        result = ProfileList((), relative, t("cannot read {file}: {error}", file=relative, error=exc))
-    else:
-        if not isinstance(data, dict):
-            result = ProfileList(
-                (), relative, t("{file}: the top level must be an object of profiles", file=relative)
-            )
-        else:
-            bad = [k for k, v in data.items() if not isinstance(v, list) or not v]
-            error = (
-                t(
-                    "{file}: profile {name} must be a non-empty list of variants",
-                    file=relative,
-                    name=bad[0],
-                )
-                if bad
-                else None
-            )
-            result = ProfileList(tuple(data), relative, error)
-
-    _cache[path] = (stamp, result)
+    _cache[stamp] = result
     return result
+
+
+def _parse(data: Any, relative: str) -> ProfileList:
+    """Validate the top-level profile structure and extract profile names."""
+    if not isinstance(data, dict):
+        return ProfileList(
+            (),
+            relative,
+            t("{file}: the top level must be an object of profiles", file=relative),
+        )
+
+    bad = [k for k, v in data.items() if not isinstance(v, list) or not v]
+    error = (
+        t(
+            "{file}: profile {name} must be a non-empty list of variants",
+            file=relative,
+            name=bad[0],
+        )
+        if bad
+        else None
+    )
+
+    return ProfileList(tuple(data), relative, error)
 
 
 def profile_names() -> tuple[str, ...]:
@@ -162,38 +156,3 @@ def state(values: Mapping[str, Any]) -> str:
 def forced_off(values: Mapping[str, Any]) -> bool:
     """Ship rotation is always off while combat is enabled (the two cannot be used together)."""
     return values.get(COMBAT_ENABLED_KEY) is True
-
-
-def migrate(values: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """Upgrade a config written by an older version.
-
-    * ``ship_switcher.enabled`` / ``ship_switcher.profile`` become ``ship_rotation.enabled`` / ``ship_rotation.profile``
-      with their values kept (an Akashi-repair user must not find the feature silently switched off). The old key wins
-      over the new one: at this point a new key is normally only the default that the template or the schema filled in.
-    * The legacy ``ship_switcher.slots`` is removed (its rules cannot be converted; a note is added when it had content).
-    * A profile is set when there is none.
-
-    Returns ``(new_values, notes)``; show the notes to the user.
-    """
-    out = dict(values)
-    notes: list[str] = []
-    renamed = False
-    for old, new in _RENAMED:
-        if old in out:
-            out[new] = out.pop(old)
-            renamed = True
-    if renamed:
-        notes.append(
-            t(
-                "ship_switcher.enabled / ship_switcher.profile are now ship_rotation.enabled / ship_rotation.profile; "
-                "your settings were kept"
-            )
-        )
-    if out.pop(LEGACY_SLOTS_KEY, None):
-        notes.append(
-            t("ship_switcher.slots is no longer supported and was removed; choose a profile instead")
-        )
-    profile = out.get(PROFILE_KEY)
-    if not isinstance(profile, str) or not profile:
-        out[PROFILE_KEY] = DEFAULT_PROFILE
-    return out, notes
