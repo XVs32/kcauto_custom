@@ -196,7 +196,7 @@ def describe(
     ]
     if forced_off:
         lines.append(
-            HelpLine(t("Ship switcher is off while combat is enabled"), "#6b7280")
+            HelpLine(t("Ship rotation is off while combat is enabled"), "#6b7280")
         )
     if ignored:
         lines.append(

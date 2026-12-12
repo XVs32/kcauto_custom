@@ -35,7 +35,7 @@ _CARD_TABLE: tuple[tuple[str, str, str, bool], ...] = (
     ("scheduler", "scheduler", "#c678dd", True),
     ("factory", "factory", "#d19a66", True),
     ("passive_repair", "repair", "#61afef", True),
-    ("ship_switcher", "ship switcher", "#7fbbb3", True),
+    ("ship_rotation", "ship rotation", "#7fbbb3", True),
     ("event_reset", "event", "#f4a6c0", True),
     ("general", "general", "#abb2bf", False),
 )

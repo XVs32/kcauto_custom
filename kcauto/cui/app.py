@@ -389,16 +389,16 @@ class KcautoCui(App):
     # ------------------------------------------------------------------ #
     def _on_store_change(self, key: str | None) -> None:
         for note in self.store.pop_forced():
-            if note == "akashi":
+            if note == "ship_rotation":
                 self.notify(
-                    i18n.t("Ship switcher is off while combat is enabled"),
+                    i18n.t("Ship rotation is off while combat is enabled"),
                     severity="warning",
                     timeout=4,
                 )
             elif note == "combat_off":
                 self.notify(
                     i18n.t(
-                        "Combat is off: ship switcher and passive repair were turned on"
+                        "Combat is off: ship rotation and passive repair were turned on"
                     ),
                     timeout=4,
                 )

@@ -73,7 +73,7 @@ class Stats(object):
             for fleet in flt.fleets.expedition_fleets:
                 Log.log_success(fleet)
 
-        if cfg.config.ship_switcher.enabled:
+        if cfg.config.ship_rotation.enabled:
             Log.log_success(self.ship_switcher)
 
         if self.resupply.resupplies_done > 0:

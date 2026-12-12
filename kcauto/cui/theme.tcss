@@ -105,7 +105,7 @@ ModuleCard.mod-quest           { border: round #e5c07b; border-title-color: #e5c
 ModuleCard.mod-scheduler       { border: round #c678dd; border-title-color: #c678dd; border-subtitle-color: #c678dd; }
 ModuleCard.mod-factory         { border: round #d19a66; border-title-color: #d19a66; border-subtitle-color: #d19a66; }
 ModuleCard.mod-passive_repair  { border: round #61afef; border-title-color: #61afef; border-subtitle-color: #61afef; }
-ModuleCard.mod-ship_switcher   { border: round #7fbbb3; border-title-color: #7fbbb3; border-subtitle-color: #7fbbb3; }
+ModuleCard.mod-ship_rotation   { border: round #7fbbb3; border-title-color: #7fbbb3; border-subtitle-color: #7fbbb3; }
 ModuleCard.mod-event_reset     { border: round #f4a6c0; border-title-color: #f4a6c0; border-subtitle-color: #f4a6c0; }
 ModuleCard.mod-general         { border: round #abb2bf; border-title-color: #abb2bf; border-subtitle-color: #abb2bf; }
 
@@ -116,7 +116,7 @@ ModuleCard.mod-quest:focus           { border: heavy #e5c07b; }
 ModuleCard.mod-scheduler:focus       { border: heavy #c678dd; }
 ModuleCard.mod-factory:focus         { border: heavy #d19a66; }
 ModuleCard.mod-passive_repair:focus  { border: heavy #61afef; }
-ModuleCard.mod-ship_switcher:focus   { border: heavy #7fbbb3; }
+ModuleCard.mod-ship_rotation:focus   { border: heavy #7fbbb3; }
 ModuleCard.mod-event_reset:focus     { border: heavy #f4a6c0; }
 ModuleCard.mod-general:focus         { border: heavy #abb2bf; }
 

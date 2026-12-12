@@ -66,6 +66,6 @@
   "quest.quests": [],
   "scheduler.enabled": false,
   "scheduler.rules": [],
-  "ship_switcher.enabled": false,
-  "ship_switcher.slots": {}
+  "ship_rotation.enabled": false,
+  "ship_rotation.profile": "akashi_repair"
 }

@@ -13,7 +13,7 @@ from config.pvp import ConfigPvP
 from config.quest import ConfigQuest
 from config.factory import ConfigFactory
 from config.scheduler import ConfigScheduler
-from config.ship_switcher import ConfigShipSwitcher
+from config.ship_rotation import ConfigShipRotation
 from util.json_data import JsonData
 from util.logger import Log
 
@@ -26,7 +26,7 @@ class Config(object):
     pvp = None
     combat = None
     event_reset = None
-    ship_switcher = None
+    ship_rotation = None
     passive_repair = None
     quest = None
     factory = None
@@ -69,7 +69,7 @@ class Config(object):
             new_pvp = ConfigPvP(config_json)
             new_combat = ConfigCombat(config_json)
             new_event_reset = ConfigEventReset(config_json)
-            new_ship_switcher = ConfigShipSwitcher(config_json)
+            new_ship_rotation = ConfigShipRotation(config_json)
             new_passive_repair = ConfigPassiveRepair(config_json)
             new_quest = ConfigQuest(config_json)
             new_factory = ConfigFactory(config_json)
@@ -92,7 +92,7 @@ class Config(object):
             self.pvp = new_pvp
             self.combat = new_combat
             self.event_reset = new_event_reset
-            self.ship_switcher = new_ship_switcher
+            self.ship_rotation = new_ship_rotation
             self.passive_repair = new_passive_repair
             self.quest = new_quest
             self.factory = new_factory
