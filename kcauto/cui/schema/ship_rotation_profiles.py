@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
 from ..i18n import t
-from ..util.json_data import JsonData
+from ...util.json_data import JsonData
 
 ENABLED_KEY = "ship_rotation.enabled"
 PROFILE_KEY = "ship_rotation.profile"
