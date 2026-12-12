@@ -200,10 +200,12 @@ class RepairCore(object):
         Use buckets on ships that are already being repaired in a dock, so the
         fleet can sortie right away.
 
-        Only acts when every occupied dock holds an eligible ship that
-        qualifies for a bucket (damage >= repair_limit, remaining time over the
-        repair time limit, bucket stock over the threshold). Otherwise a bucket
-        could land on a passive repair ship, so nothing is done.
+        Only ships that qualify get a bucket (eligible ship, damage >=
+        repair_limit, remaining time over the repair time limit, bucket stock
+        over the threshold). Other ships in the docks, such as passive repair
+        ones, are left alone: the dock of each target is found from the order
+        of the docks, and nothing is clicked if the bucket buttons on screen
+        do not match the docks in use.
 
         Args:
             ship_ids (iterable of int, optional): production ids of the ships
@@ -217,6 +219,10 @@ class RepairCore(object):
         eligible_ids = set(ship_ids)
 
         if not self._bucket_threshold():
+            Log.log_msg(
+                f"Not using bucket: stock {sts.stats.rsc.bucket} is not above "
+                f"the threshold {cfg.config.combat.repair_bucket_threshold}."
+            )
             return False
 
         docked_ships = [
@@ -225,34 +231,55 @@ class RepairCore(object):
             if ship.production_id in self.ships_under_repair
         ]
         if len(docked_ships) == 0:
+            Log.log_msg("Not using bucket: no ship found in the repair docks.")
             return False
 
-        targets = [
-            ship
-            for ship in docked_ships
-            if ship.production_id in eligible_ids
-            and ship.damage >= cfg.config.combat.repair_limit
-            and self._ship_needs_bucket(ship, self._remaining_repair_time(ship))
-        ]
-        if len(targets) != len(docked_ships):
-            Log.log_debug_1(
-                "Docks hold ships that should not be bucketed, skipping bucket."
-            )
+        repair_timelimit = timedelta(
+            hours=cfg.config.combat.repair_timelimit_hours,
+            minutes=cfg.config.combat.repair_timelimit_minutes,
+        )
+        targets = []
+        for ship in docked_ships:
+            remaining = self._remaining_repair_time(ship)
+            if ship.production_id not in eligible_ids:
+                continue  # e.g. a passive repair ship, leave it alone
+            if ship.damage < cfg.config.combat.repair_limit:
+                reason = (
+                    f"damage {ship.damage.display_name} is below the repair limit "
+                    f"{cfg.config.combat.repair_limit.display_name}"
+                )
+            elif not self._ship_needs_bucket(ship, remaining):
+                reason = (
+                    f"{KCTime.timedelta_to_str(remaining)} left is within the "
+                    f"repair time limit {KCTime.timedelta_to_str(repair_timelimit)}"
+                )
+            else:
+                targets.append(ship)
+                continue
+            Log.log_msg(f"Not using bucket on {ship.name}: {reason}.")
+
+        if len(targets) == 0:
+            Log.log_msg("Not using bucket: no ship in the docks qualifies.")
             return False
 
         self.goto()
+        # production ids of the ships in the docks, in dock order (top to
+        # bottom on screen), kept up to date as docks are emptied
+        occupied_docks = list(self.ships_under_repair)
         buckets_left = sts.stats.rsc.bucket
         used = 0
         for ship in targets:
             if buckets_left <= cfg.config.combat.repair_bucket_threshold:
                 Log.log_debug_1("Bucket threshold reached, stop using buckets.")
                 break
+            dock_idx = occupied_docks.index(ship.production_id)
             Log.log_msg(
                 f"Using bucket on {ship.name} under repair "
                 f"({KCTime.timedelta_to_str(self._remaining_repair_time(ship))} left)."
             )
-            if not self._use_bucket_on_docked_ship():
+            if not self._use_bucket_on_dock(dock_idx, len(occupied_docks)):
                 break
+            occupied_docks.pop(dock_idx)
             ship.repair()
             buckets_left -= 1
             used += 1
@@ -263,11 +290,38 @@ class RepairCore(object):
             kca_u.kca.sleep(0.5)
         return used > 0
 
-    def _use_bucket_on_docked_ship(self):
+    @staticmethod
+    def _match_top(match):
+        """Vertical position of an image match, None if it cannot be read."""
+        for attr in ("y", "top"):
+            value = getattr(match, attr, None)
+            if isinstance(value, (int, float)):
+                return value
+        return None
+
+    def _use_bucket_on_dock(self, dock_idx, occupied_count):
+        """
+        Click the bucket button of one dock, then confirm.
+
+        Args:
+            dock_idx (int): position of the dock among the docks in use, from
+                the top of the screen, starting at 0
+            occupied_count (int): how many docks are in use right now
+        """
         kca_u.kca.r["top"].hover()
-        if not kca_u.kca.click_existing("left", "repair|use_bucket.png"):
-            Log.log_warn("Cannot find the use bucket button.")
+        buttons = kca_u.kca.find_all("left", "repair|use_bucket.png")
+        tops = [self._match_top(button) for button in buttons]
+        if None not in tops:
+            buttons = [button for _, button in sorted(zip(tops, buttons), key=lambda x: x[0])]
+
+        if len(buttons) != occupied_count:
+            Log.log_warn(
+                f"Found {len(buttons)} bucket buttons but {occupied_count} docks "
+                "are in use, not clicking to avoid using a bucket on the wrong ship."
+            )
             return False
+
+        kca_u.kca.click(buttons[dock_idx])
         kca_u.kca.r["top"].hover()
         kca_u.kca.wait_and_click("lower", "repair|repair_confirm_2.png")
         kca_u.kca.r["top"].hover()
