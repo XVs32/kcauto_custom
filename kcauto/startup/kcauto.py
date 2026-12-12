@@ -603,8 +603,7 @@ class Kcauto(object):
             nav.navigate.to("home")
 
     def run_scheduler(self):
-        if sch.scheduler.enable:
-            sch.scheduler.check_and_process_rules()
+        sch.scheduler.check_and_process_rules()
 
     def check_end_loop_at_port(self):
         if self.end_loop_at_port:

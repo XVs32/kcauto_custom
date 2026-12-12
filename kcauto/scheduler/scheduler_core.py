@@ -70,10 +70,11 @@ class SchedulerCore(object):
                 self.misc_rules.append(rule)
 
     def check_and_process_rules(self):
-        self._check_and_process_stop_timers()
-        self._check_and_process_thresholds()
-        self._check_and_process_misc_rules()
-        self._check_and_process_wake_timers()
+        if self.enable:
+            self._check_and_process_stop_timers()
+            self._check_and_process_thresholds()
+            self._check_and_process_misc_rules()
+            self._check_and_process_wake_timers()
 
     def _check_and_process_stop_timers(self):
         new_stop_timers = []
