@@ -56,7 +56,7 @@ class JsonData(ABC):
         return data
 
     @classmethod
-    def load_or_create(cls, path, template_path):
+    def load_or_create(cls, path, template_path=None):
         """Load a user's json file; when it does not exist, create it from a template first.
 
         The template is copied as it is (formatting included), so the user gets a file that is
@@ -65,7 +65,8 @@ class JsonData(ABC):
 
         Args:
             path (str): kcauto-style path to the user's json file.
-            template_path (str): kcauto-style path to the template.
+            template_path (str, optional): kcauto-style path to the template.
+                Defaults to ``template|`` followed by ``path``.
 
         Returns:
             tuple: (deserialized object, True if the file was created from the template).
@@ -73,6 +74,9 @@ class JsonData(ABC):
         Raises:
             FileNotFoundError: neither the file nor the template exists (nothing is created).
         """
+        if template_path is None:
+            template_path = "template|" + path
+
         try:
             return cls.load_json(path), False
         except FileNotFoundError:
