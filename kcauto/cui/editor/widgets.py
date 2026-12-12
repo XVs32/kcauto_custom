@@ -296,6 +296,13 @@ class PresetGrid(Widget, can_focus=True):
             super().__init__()
             self.source = source
 
+    class Leave(Message):
+        """↓ on the last row: the dialog moves the focus on to its buttons."""
+
+        def __init__(self, source: "PresetGrid") -> None:
+            super().__init__()
+            self.source = source
+
     def __init__(
         self,
         tokens: Sequence[str],
@@ -321,6 +328,11 @@ class PresetGrid(Widget, can_focus=True):
         if index < len(self.tokens):
             self.cursor = index
             self.refresh()
+        elif dy > 0 and row * self.COLS < len(self.tokens):
+            self.cursor = len(self.tokens) - 1  # a shorter last row: land on its last cell
+            self.refresh()
+        elif dy > 0:  # nothing below: carry on to the buttons
+            self.post_message(self.Leave(self))
 
     def _toggle_at(self, index: int) -> None:
         token = self.tokens[index]
@@ -337,10 +349,12 @@ class PresetGrid(Widget, can_focus=True):
         self._toggle_at(self.cursor)
 
     def action_accept(self) -> None:
-        if not self.multi:
-            self._toggle_at(
-                self.cursor
-            )  # single choice: Enter selects and confirms at the same time
+        if self.multi:
+            self._toggle_at(self.cursor)  # several choices: Enter ticks (OK is a button below)
+            return
+        self._toggle_at(
+            self.cursor
+        )  # single choice: Enter selects and confirms at the same time
         self.post_message(self.Accepted(self))
 
     def on_click(self, event: events.Click) -> None:
@@ -495,7 +509,7 @@ class WheelPicker(Widget, can_focus=True):
             self.source = source
 
     class Leave(Message):
-        """In grouped mode, level 1 is already at the far left / top and the key was pressed outward: direction = "left" / "up" (lets the dialog move focus)."""
+        """Pressed outward at an edge: in grouped mode level 1 at the far left / top (direction "left" / "up"); in normal mode past the last digit (direction "right"). Lets the dialog move the focus."""
 
         def __init__(self, source: "WheelPicker", direction: str) -> None:
             super().__init__()
@@ -720,6 +734,9 @@ class WheelPicker(Widget, can_focus=True):
                 self.post_message(self.Leave(self, "left"))
                 return
             self._move_target(0, direction)
+            return
+        if not self.grouped and direction > 0 and self.col + direction >= len(self.wheels):
+            self.post_message(self.Leave(self, "right"))  # past the last digit: on to the buttons
             return
         new = self.col + direction
         if self.in_digits and new not in self._group_range(self._group_of(self.col)):
@@ -984,3 +1001,316 @@ class WheelPicker(Widget, can_focus=True):
                 text.append(f"[ {name} ]", style=style)
                 text.append("  ")
         return text
+
+
+# ---------------------------------------------------------------------- #
+class QuestBoard(Widget, can_focus=True):
+    """Quest picker with two levels: a row of category tabs on top, the frequency columns of that category below.
+
+        COM  PVP  EXP  FAC  SUP        level 1: ← → choose the category, ↓ / Enter go into it
+         day  week month qtr  year      level 2: ← → ↑ ↓ move over the quests, Enter / Space tick,
+        *Bd1 *Bw1 ...                             ↑ on the first row goes back to the tabs
+
+    ↓ below the last quest of a column and ↑ on the tab row both move on to the dialog's buttons (``Leave``).
+    The mouse works as well: a click on a tab selects it, a click on a quest ticks it, the wheel scrolls.
+    """
+
+    BINDINGS = [
+        Binding("left", "move(-1,0)", show=False),
+        Binding("right", "move(1,0)", show=False),
+        Binding("up", "move(0,-1)", show=False),
+        Binding("down", "move(0,1)", show=False),
+        Binding("pageup", "page(-1)", show=False),
+        Binding("pagedown", "page(1)", show=False),
+        Binding("enter,space", "pick", show=False),
+        Binding("a", "fill(1)", show=False),
+        Binding("n", "fill(0)", show=False),
+    ]
+
+    GAP = 2  # blank columns between two quest columns
+
+    class Changed(Message):
+        """The cursor, the tab or the ticks changed (the dialog refreshes the description and the counts)."""
+
+        def __init__(self, source: "QuestBoard") -> None:
+            super().__init__()
+            self.source = source
+
+    class Leave(Message):
+        """The cursor went past the board: direction = +1 (below the last quest) or -1 (above the tabs)."""
+
+        def __init__(self, source: "QuestBoard", direction: int) -> None:
+            super().__init__()
+            self.source = source
+            self.direction = direction
+
+    def __init__(self, tabs: Sequence[Any], chosen: set[str], *, id: str | None = None) -> None:
+        super().__init__(id=id)
+        self.tabs = list(tabs)
+        self.chosen = chosen  # shared with the dialog; ticking edits it in place
+        self.tab = 0
+        self.level = "tab"  # "tab" or "grid"
+        self.col = 0
+        self.row = 0
+        self.top = 0  # first visible row of the columns
+        self.max_visible = 10
+        self._tab_cells: list[tuple[int, int]] = []
+        self._col_cells: list[tuple[int, int]] = []
+        self._apply_height()
+
+    # --- geometry ------------------------------------------------------- #
+    @property
+    def current(self) -> Any:
+        return self.tabs[self.tab] if self.tabs else None
+
+    @property
+    def rows_shown(self) -> int:
+        most = max((t.rows for t in self.tabs), default=0)
+        return max(1, min(self.max_visible, most))
+
+    def _apply_height(self) -> None:
+        self.styles.height = 2 + self.rows_shown  # tab row + column titles + quest rows
+
+    def set_max_visible(self, rows: int) -> None:
+        self.max_visible = max(3, rows)
+        self._apply_height()
+        self._scroll_into_view()
+        self.refresh()
+
+    def current_id(self) -> Optional[str]:
+        """The quest under the cursor (None on the tab level or when the column is empty)."""
+        tab = self.current
+        if tab is None or self.level != "grid":
+            return None
+        ids = tab.columns[self.col].ids
+        return ids[self.row] if 0 <= self.row < len(ids) else None
+
+    def count_in(self, tab: Any) -> int:
+        return sum(1 for q in tab.ids if q in self.chosen)
+
+    def _scroll_into_view(self) -> None:
+        visible = self.rows_shown
+        if self.row < self.top:
+            self.top = self.row
+        elif self.row >= self.top + visible:
+            self.top = self.row - visible + 1
+        tab = self.current
+        longest = len(tab.columns[self.col].ids) if tab and tab.columns else 0
+        self.top = max(0, min(self.top, max(0, longest - visible)))
+
+    def _changed(self) -> None:
+        self._scroll_into_view()
+        self.refresh()
+        self.post_message(self.Changed(self))
+
+    # --- movement ------------------------------------------------------- #
+    def _select_tab(self, index: int) -> None:
+        index = max(0, min(index, len(self.tabs) - 1))
+        if index != self.tab:
+            self.tab = index
+            self.col = self.row = self.top = 0
+
+    def _enter_grid(self) -> bool:
+        tab = self.current
+        if tab is None or not tab.columns:
+            return False
+        self.level = "grid"
+        self.col = min(self.col, len(tab.columns) - 1)
+        self.row = min(self.row, max(0, len(tab.columns[self.col].ids) - 1))
+        return True
+
+    def action_move(self, dx: int, dy: int) -> None:
+        tab = self.current
+        if tab is None:
+            return
+        if self.level == "tab":
+            if dx:
+                self._select_tab(self.tab + dx)
+                self._changed()
+            elif dy > 0:
+                if self._enter_grid():
+                    self._changed()
+            elif dy < 0:
+                self.post_message(self.Leave(self, -1))
+            return
+        columns = tab.columns
+        if dx:
+            self.col = max(0, min(self.col + dx, len(columns) - 1))
+            self.row = min(self.row, max(0, len(columns[self.col].ids) - 1))
+        elif dy < 0:
+            if self.row > 0:
+                self.row -= 1
+            else:
+                self.level = "tab"
+        elif dy > 0:
+            if self.row < len(columns[self.col].ids) - 1:
+                self.row += 1
+            else:
+                self.post_message(self.Leave(self, 1))
+                return
+        self._changed()
+
+    def action_page(self, direction: int) -> None:
+        tab = self.current
+        if tab is None or self.level != "grid":
+            return
+        last = len(tab.columns[self.col].ids) - 1
+        self.row = max(0, min(self.row + direction * self.rows_shown, last))
+        self._changed()
+
+    # --- ticking -------------------------------------------------------- #
+    def _toggle(self, qid: str) -> None:
+        if qid in self.chosen:
+            self.chosen.discard(qid)
+        else:
+            self.chosen.add(qid)
+
+    def action_pick(self) -> None:
+        if self.level == "tab":
+            if self._enter_grid():
+                self._changed()
+            return
+        qid = self.current_id()
+        if qid is not None:
+            self._toggle(qid)
+            self._changed()
+
+    def action_fill(self, on: int) -> None:
+        """a / n: tick / untick the whole column under the cursor."""
+        tab = self.current
+        if tab is None or self.level != "grid":
+            return
+        for qid in tab.columns[self.col].ids:
+            (self.chosen.add if on else self.chosen.discard)(qid)
+        self._changed()
+
+    # --- layout of the drawn text (shared by render and the mouse) ------- #
+    def _layout(self) -> None:
+        tab = self.current
+        self._tab_cells, self._col_cells = [], []
+        x = 0
+        for item in self.tabs:
+            width = cell_len(self._tab_label(item))
+            self._tab_cells.append((x, x + width))
+            x += width + 1
+        x = 0
+        if tab is not None:
+            for column in tab.columns:
+                width = max([cell_len(self._col_title(column)), *(1 + len(q) for q in column.ids)])
+                self._col_cells.append((x, x + width))
+                x += width + self.GAP
+
+    def _tab_label(self, item: Any) -> str:
+        count = self.count_in(item)
+        return f" {item.label} {count} " if count else f" {item.label} "
+
+    @staticmethod
+    def _col_title(column: Any) -> str:
+        from ..i18n import t  # local import: the titles are translated when drawn
+
+        return t(column.title)
+
+    # --- drawing -------------------------------------------------------- #
+    def render(self) -> Text:
+        self._layout()
+        tab = self.current
+        text = Text(no_wrap=True, overflow="crop")
+        if tab is None:
+            return Text("(nothing here)", style=DIM)
+        for i, item in enumerate(self.tabs):
+            label = self._tab_label(item)
+            if i == self.tab:
+                style = f"bold #0f1115 on {item.color}"
+                if self.level == "tab" and self.has_focus:
+                    style += " underline"
+            else:
+                style = f"bold {item.color}"
+            text.append(label, style=style)
+            text.append(" ")
+        text.append("\n")
+        # column titles
+        for i, column in enumerate(tab.columns):
+            x0, x1 = self._col_cells[i]
+            here = self.level == "grid" and i == self.col
+            text.append(
+                self._col_title(column).ljust(x1 - x0),
+                style=("bold " + tab.color) if here else DIM,
+            )
+            text.append(" " * self.GAP)
+        visible = self.rows_shown
+        longest = len(tab.columns[self.col].ids) if tab.columns else 0
+        if self.top > 0:
+            text.append("▲", style=DIM)
+        elif self.top + visible < longest:
+            text.append("▼", style=DIM)
+        text.append("\n")
+        for r in range(self.top, self.top + visible):
+            for i, column in enumerate(tab.columns):
+                x0, x1 = self._col_cells[i]
+                if r < len(column.ids):
+                    qid = column.ids[r]
+                    on = qid in self.chosen
+                    cell = ("*" if on else " ") + qid
+                    style = GREEN if on else "#c8ccd4"
+                    if self.level == "grid" and i == self.col and r == self.row:
+                        style = CURSOR_STYLE if self.has_focus else "on #2a2f3a"
+                        if on:
+                            style = "bold #0f1115 on #98c379" if self.has_focus else "bold #98c379 on #2a2f3a"
+                    text.append(cell.ljust(x1 - x0), style=style)
+                else:
+                    text.append(" " * (x1 - x0))
+                text.append(" " * self.GAP)
+            if r < self.top + visible - 1:
+                text.append("\n")
+        return text
+
+    def on_focus(self) -> None:
+        self.refresh()
+
+    def on_blur(self) -> None:
+        self.refresh()
+
+    # --- mouse ---------------------------------------------------------- #
+    def on_click(self, event: events.Click) -> None:
+        event.stop()
+        self.focus()
+        self._layout()
+        tab = self.current
+        if tab is None:
+            return
+        if event.y == 0:
+            for i, (x0, x1) in enumerate(self._tab_cells):
+                if x0 <= event.x < x1:
+                    self.level = "tab"
+                    self._select_tab(i)
+                    self._changed()
+                    return
+            return
+        if event.y < 2:
+            return
+        row = self.top + event.y - 2
+        for i, (x0, x1) in enumerate(self._col_cells):
+            if x0 <= event.x < x1 and 0 <= row < len(tab.columns[i].ids):
+                self.level = "grid"
+                self.col, self.row = i, row
+                self._toggle(tab.columns[i].ids[row])
+                self._changed()
+                return
+
+    def _wheel(self, delta: int) -> None:
+        tab = self.current
+        if tab is None or not tab.columns:
+            return
+        longest = len(tab.columns[self.col].ids)
+        self.top = max(0, min(self.top + delta, max(0, longest - self.rows_shown)))
+        self.refresh()
+
+    def on_mouse_scroll_up(self, event: events.MouseScrollUp) -> None:
+        event.stop()
+        event.prevent_default()
+        self._wheel(-1)
+
+    def on_mouse_scroll_down(self, event: events.MouseScrollDown) -> None:
+        event.stop()
+        event.prevent_default()
+        self._wheel(1)

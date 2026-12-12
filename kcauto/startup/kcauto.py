@@ -4,6 +4,7 @@ import combat.combat_core as com
 import factory.factory_core as fty
 import config.config_core as cfg
 import expedition.expedition_core as exp
+import fleet_presets.fleet_presets_core as fp
 import fleet_switcher.fleet_switcher_core as fsw
 import fleet.fleet_core as flt
 import nav.nav as nav
@@ -12,7 +13,7 @@ import quest.quest_core as qst
 import repair.repair_core as rep
 import resupply.resupply_core as res
 import scheduler.scheduler_core as sch
-import ship_switcher.ship_switcher_core as ssw
+import ship_rotation.ship_rotation_core as rot
 import ships.ships_core as shp
 import ships.equipment_core as equ
 import stats.stats_core as sts
@@ -539,9 +540,21 @@ class Kcauto(object):
         retry_times = 2
 
         for i in range(retry_times):
-            if not fsw.fleet_switcher.switch_fleet(context):
+            # The plan is made again on every try, as the state of the game may have changed
+            try:
+                target = fp.fleet_presets.plan(context)
+            except fp.FleetPlanError:
                 Log.log_error(f"Failed to switch ships for {context}.")
                 return -1
+
+            if target is None:  # fleet switching is disabled for this context
+                self.handle_back_to_home(True)
+                return 0
+
+            if not fsw.fleet_switcher.apply(target):
+                Log.log_error(f"Failed to switch ships for {context}.")
+                return -1
+            fp.fleet_presets.on_switched(context, target)
 
             self.handle_back_to_home(True)
 
@@ -558,14 +571,14 @@ class Kcauto(object):
 
         return 0
 
-    def run_shipswitch_logic(self, back_to_home=False):
+    def run_ship_rotation_logic(self, back_to_home=False):
 
-        switch_list = ssw.ship_switcher.get_ship_switch_list()
+        target = rot.ship_rotation.plan()
 
-        if switch_list:
+        if target:
             nav.navigate.to("home")
-            ssw.ship_switcher.goto()
-            ssw.ship_switcher.switch_ships(switch_list)
+            fsw.fleet_switcher.apply(target)
+            rot.ship_rotation.on_switched()
             self.handle_back_to_home(back_to_home)
             if not back_to_home:
                 self.end_loop_at_port = True

@@ -1,6 +1,6 @@
 """Pure logic of the JSON tree-table editor (no Textual dependency).
 
-Used for settings whose structure is not fixed: ``ship_switcher.slots`` and keys the schema does not know.
+Used for settings whose structure is not fixed: keys the schema does not know.
 The screen flattens the tree into one node per row:
 
     ▾ 1                     object {2}

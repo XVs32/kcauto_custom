@@ -129,6 +129,6 @@
     "time:0230:stop:kcauto",
     "sorties_run:10:stop:combat"
   ],
-  "ship_switcher.enabled": false,
-  "ship_switcher.slots": {}
+  "ship_rotation.enabled": false,
+  "ship_rotation.profile": "akashi_repair"
 }

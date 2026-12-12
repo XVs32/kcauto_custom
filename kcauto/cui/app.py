@@ -29,6 +29,7 @@ from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
+from textual.widget import Widget
 from textual.widgets import Static
 
 from . import i18n, keymap, prefs
@@ -60,9 +61,13 @@ class ConfirmQuit(ModalScreen[str]):
 
     "Save and quit" is the only way to save without applying (applying also restarts kcauto).
     dirty: there are unsaved changes; running: kcauto is still running (quitting stops it too).
+    Like the apply dialog: ↑ / ↓ select an option, Enter takes it, a click works too; ``s`` / ``d`` / Esc are shortcuts.
     """
 
     BINDINGS = [
+        Binding("up", "select(-1)", "Up", show=False),
+        Binding("down", "select(1)", "Down", show=False),
+        Binding("enter", "activate", "Select"),
         Binding("s", "choose('save')", "Save"),
         Binding("d", "choose('discard')", "Discard"),
         Binding("escape", "choose('cancel')", "Cancel"),
@@ -72,6 +77,16 @@ class ConfirmQuit(ModalScreen[str]):
         super().__init__()
         self.dirty = dirty
         self.running = running
+        # (key shown, label, choice)
+        self.options: list[tuple[str, str, str]] = []
+        if dirty:
+            self.options.append(("s", "Save and quit", "save"))
+            self.options.append(("d", "Discard changes and quit", "discard"))
+        else:
+            self.options.append(("d", "Stop kcauto and quit", "discard"))
+        self.options.append(("esc", "Cancel", "cancel"))
+        self.selected = 0
+        self._labels: list[ClickLabel] = []
 
     def compose(self) -> ComposeResult:
         body = Text()
@@ -82,19 +97,36 @@ class ConfirmQuit(ModalScreen[str]):
         if self.running:
             body.append("Quitting will also stop kcauto\n", style="#9aa0a6")
         body.append("\n")
-
-        options = []
-        if self.dirty:
-            options.append(("s", "Save and quit"))
-            options.append(("d", "Discard changes and quit"))
-        else:
-            options.append(("d", "Stop kcauto and quit"))
-        options.append(("esc", "Cancel"))
-        for key, desc in options:
-            body.append(f" {key} ", style="bold #0f1115 on #e5c07b")
-            body.append(f" {desc}\n")
         with Vertical(id="quit-dialog"):
             yield Static(body)
+            self._labels = [
+                ClickLabel(self._option_text(n), choice)
+                for n, (_, _, choice) in enumerate(self.options)
+            ]
+            yield from self._labels
+            yield Static(Text("\n↑↓ select   enter confirm", style="#6b7280"))
+
+    def _option_text(self, index: int) -> Text:
+        key, label, _ = self.options[index]
+        line = Text(no_wrap=True)
+        if index == self.selected:
+            line.append(f" ▶ {label:<26}", style="bold #0f1115 on #e5c07b")
+            line.append(f" {key:>4} ", style="#0f1115 on #e5c07b")
+        else:
+            line.append(f"   {label:<26}")
+            line.append(f" {key:>4} ", style="#6b7280")
+        return line
+
+    def _refresh_options(self) -> None:
+        for n, label in enumerate(self._labels):
+            label.update(self._option_text(n))
+
+    def action_select(self, step: int) -> None:
+        self.selected = max(0, min(len(self.options) - 1, self.selected + step))
+        self._refresh_options()
+
+    def action_activate(self) -> None:
+        self.action_choose(self.options[self.selected][2])
 
     def action_choose(self, choice: str) -> None:
         if choice == "save" and not self.dirty:
@@ -112,6 +144,9 @@ class ClickLabel(Static):
     def on_click(self, event: events.Click) -> None:
         event.stop()
         self.screen.action_choose(self.choice)
+
+
+Widget.ALLOW_SELECT = False  # per-widget default too (older Textual versions ignore only the app-level switch)
 
 
 class ConfirmApply(ModalScreen[bool]):
@@ -178,6 +213,10 @@ _KEYS = keymap.active()  # loaded once at start-up (see keymap.py)
 
 
 class KcautoCui(App):
+
+    # Nothing on screen may be selected by dragging / double clicking (a plain click used to highlight text all
+    # the time); the log box has its own selection, see widgets/logbox.py.
+    ALLOW_SELECT = False
     CSS_PATH = "theme.tcss"
     TITLE = "kcauto_custom"
     ENABLE_COMMAND_PALETTE = False  # the Ctrl+P command palette is not needed
@@ -275,6 +314,42 @@ class KcautoCui(App):
     def on_resize(self, event: events.Resize) -> None:
         self._apply_layout(event.size.width, event.size.height)
 
+    # ------------------------------------------------------------------ #
+    # mouse: left button = confirm (the widgets handle it), right button = cancel / previous page
+    # ------------------------------------------------------------------ #
+    async def on_event(self, event: events.Event) -> None:
+        """Right button: do what Esc does on the top screen, and swallow the press and the release so that no
+        widget sees them as a (left) click."""
+        if isinstance(event, (events.MouseDown, events.MouseUp)) and (
+            getattr(event, "button", 1) == 3
+        ):
+            if isinstance(event, events.MouseDown):
+                self._right_click()
+            return
+        await super().on_event(event)
+
+    def _right_click(self) -> None:
+        """The same as Esc: a dialog is cancelled, the editor goes back one level (first it drops an edit in progress),
+        on the dashboard the log is left."""
+        try:
+            screen = self.screen
+        except Exception:  # noqa: BLE001  (no screen yet / any more)
+            return
+        if len(self.screen_stack) > 1:
+            if isinstance(screen, ConfirmApply):
+                screen.action_choose("no")
+            elif isinstance(screen, ConfirmQuit):
+                screen.action_choose("cancel")
+            elif hasattr(screen, "action_close"):  # EditorScreen
+                screen.action_close()
+            elif hasattr(screen, "action_cancel"):  # every editor dialog
+                screen.action_cancel()
+        else:
+            log = self._query_or_none(LogBox)
+            if log is not None and log.clear_selection():
+                return  # first the right button only drops a selection in the log
+            self.action_leave_log()
+
     @on(events.DescendantFocus)
     def _remember_card(self, event: events.DescendantFocus) -> None:
         if isinstance(event.widget, ModuleCard):
@@ -314,19 +389,21 @@ class KcautoCui(App):
     # ------------------------------------------------------------------ #
     def _on_store_change(self, key: str | None) -> None:
         for note in self.store.pop_forced():
-            if note == "akashi":
+            if note == "ship_rotation":
                 self.notify(
-                    i18n.t("Akashi repair is off while combat is enabled"),
+                    i18n.t("Ship rotation is off while combat is enabled"),
                     severity="warning",
                     timeout=4,
                 )
             elif note == "combat_off":
                 self.notify(
                     i18n.t(
-                        "Combat is off: Akashi repair and passive repair were turned on"
+                        "Combat is off: ship rotation and passive repair were turned on"
                     ),
                     timeout=4,
                 )
+        for message in self.store.pop_migration_notes():  # a config upgrade done while loading
+            self.notify(message, severity="warning", timeout=8)
         values = self.store.as_dict()
         if key is None:
             for card in self._dash.query(ModuleCard):
@@ -417,18 +494,25 @@ class KcautoCui(App):
         columns = self.layout_plan.columns if self.layout_plan else 2
         target_index = move_index(index, dx, dy, columns=columns)
         if target_index == index and self._log_in_direction(dx, dy):
-            self._dash.query_one(
-                LogBox
-            ).focus()  # walked past the edge toward the log → enter the log
+            # walked past the edge toward the log → enter the log (a hidden log is shown full screen)
+            if self.layout_plan is not None and self.layout_plan.log == LOG_HIDDEN:
+                self._reveal_log()
+            else:
+                self._dash.query_one(LogBox).focus()
             return
         self.action_focus_card(CARDS[target_index].module)
 
     def _log_in_direction(self, dx: int, dy: int) -> bool:
-        """Log on the right: walk right into it; log below: walk down into it; cannot enter when hidden."""
+        """Log on the right: walk right into it; log below: walk down into it; log hidden: walking down
+        past the last box shows it full screen (so the keyboard can always reach it, and with it apply)."""
         plan = self.layout_plan
         if plan is None:
             return False
-        return (plan.log == LOG_RIGHT and dx > 0) or (plan.log == LOG_BOTTOM and dy > 0)
+        return (
+            (plan.log == LOG_RIGHT and dx > 0)
+            or (plan.log == LOG_BOTTOM and dy > 0)
+            or (plan.log == LOG_HIDDEN and dy > 0)
+        )
 
     def log_arrow(self, dx: int, dy: int, at_top: bool) -> bool:
         """Arrow keys while the log has focus. Returns True = left the log (do not scroll).

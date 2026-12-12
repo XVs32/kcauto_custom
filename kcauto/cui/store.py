@@ -17,12 +17,12 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
-from . import akashi
 from .schema import (
     SCHEMA,
     Issue,
     defaults,
     has_errors,
+    ship_rotation_profiles as srp,
     validate_all,
     validate_cross,
     validate_field,
@@ -92,6 +92,8 @@ class ConfigStore:
         self.forced_notes: list[
             str
         ] = []  # settings that were forced to change (the UI shows a notification after reading them)
+        self.migration_notes: list[str] = []  # config upgrades done while loading (shown once by the UI)
+        self._migrate()
         self._enforce()
         self._notify(None)
 
@@ -121,25 +123,20 @@ class ConfigStore:
             self._unknown_order.append(key)
         was = self._values.get(key)
         self._values[key] = value
-        if key == akashi.ENABLED_KEY:  # Akashi repair switch: the rules follow it
-            self._values[akashi.SLOTS_KEY] = akashi.slots_for(
-                value is True, self._values.get(akashi.SLOTS_KEY)
-            )
-            self._notify(akashi.SLOTS_KEY)
         self._enforce()
         self._notify(key)
-        if key == akashi.COMBAT_ENABLED_KEY and was is True and value is False:
+        if key == srp.COMBAT_ENABLED_KEY and was is True and value is False:
             self._combat_disabled()
         return self.issues_for(key)
 
     def _combat_disabled(self) -> None:
-        """Combat was just switched off: turn Akashi repair and passive repair on.
+        """Combat was just switched off: turn ship rotation (with the selected profile) and passive repair on.
 
         Only a user toggle triggers this (not load / revert), and there is no reverse rule
         for passive repair when combat is enabled. Notifies only if something changed.
         """
         changed = False
-        for key in (akashi.ENABLED_KEY, PASSIVE_REPAIR_KEY):
+        for key in (srp.ENABLED_KEY, PASSIVE_REPAIR_KEY):
             if self._values.get(key) is not True:
                 self.set(key, True)
                 changed = True
@@ -156,44 +153,50 @@ class ConfigStore:
         """Revert to the value at the last save (or load)."""
         if key in self._saved:
             self._values[key] = copy.deepcopy(self._saved[key])
-            if key == akashi.ENABLED_KEY and akashi.SLOTS_KEY in self._saved:
-                self._values[akashi.SLOTS_KEY] = copy.deepcopy(
-                    self._saved[akashi.SLOTS_KEY]
-                )
-                self._notify(akashi.SLOTS_KEY)
             self._enforce()
             self._notify(key)
 
     def revert_all(self) -> None:
         self._values = copy.deepcopy(self._saved)
+        self._migrate()
         self._enforce()
         self._notify(None)
 
+    def _migrate(self) -> None:
+        """Upgrade a config written by an older version: ``ship_switcher.*`` becomes ``ship_rotation.*`` (values kept) and the
+        legacy slot rules are dropped (see ``ship_rotation_profiles.migrate``).
+
+        ``_saved`` keeps the old content, so the upgrade counts as a change and is written by the next save.
+        """
+        self._values, notes = srp.migrate(self._values)
+        self.migration_notes.extend(notes)
+
     def _enforce(self) -> None:
-        """Force Akashi repair off when combat is enabled (the rules are cleared too). Notifies only if something changed."""
-        if (
-            akashi.forced_off(self._values)
-            and self._values.get(akashi.ENABLED_KEY) is True
-        ):
-            self._values[akashi.ENABLED_KEY] = False
-            self._values[akashi.SLOTS_KEY] = {}
-            self.forced_notes.append("akashi")
-            self._notify(akashi.SLOTS_KEY)
-            self._notify(akashi.ENABLED_KEY)
+        """Force ship rotation off when combat is enabled. Notifies only if something changed."""
+        if srp.forced_off(self._values) and self._values.get(srp.ENABLED_KEY) is True:
+            self._values[srp.ENABLED_KEY] = False
+            self.forced_notes.append("ship_rotation")  # the UI maps this code to its message
+            self._notify(srp.ENABLED_KEY)
 
     def pop_forced(self) -> list[str]:
         notes, self.forced_notes = self.forced_notes, []
+        return notes
+
+    def pop_migration_notes(self) -> list[str]:
+        notes, self.migration_notes = self.migration_notes, []
         return notes
 
     # ------------------------------------------------------------------ #
     # modification state
     # ------------------------------------------------------------------ #
     def changed_keys(self) -> list[str]:
-        return [
+        changed = [
             k
             for k in self._ordered_keys()
             if k not in self._saved or self._values[k] != self._saved[k]
         ]
+        # keys that were removed (an upgrade dropped them) are changes too: the next save deletes them
+        return changed + [k for k in self._saved if k not in self._values]
 
     @property
     def is_dirty(self) -> bool:

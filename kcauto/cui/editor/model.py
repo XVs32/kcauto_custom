@@ -196,7 +196,7 @@ def describe(
     ]
     if forced_off:
         lines.append(
-            HelpLine(t("Akashi repair is off while combat is enabled"), "#6b7280")
+            HelpLine(t("Ship rotation is off while combat is enabled"), "#6b7280")
         )
     if ignored:
         lines.append(
@@ -250,8 +250,8 @@ def unknown_keys(values: Mapping[str, Any]) -> list[str]:
     return [k for k in values if k not in SCHEMA]
 
 
-# Fields the editor does not show directly (driven by another control, e.g. the Akashi repair switch)
-HIDDEN_KEYS = frozenset({"ship_switcher.slots"})
+# Fields the editor does not show directly (driven by another control). None at the moment.
+HIDDEN_KEYS: frozenset = frozenset()
 
 
 def module_keys(module: str, values: Mapping[str, Any]) -> list[str]:
@@ -600,12 +600,15 @@ def has_duplicates(items: Sequence[Any]) -> bool:
 # ---------------------------------------------------------------------- #
 # Only the top-level keys (quest IDs) of these two files are read; the first file that exists wins.
 QUEST_FILES = ("data/quests/quests.json", "template/data/quests/quests.json")
+# Optional text fields of a quest entry that are shown as its description (the first one found wins).
+QUEST_DESC_KEYS = ("description", "desc", "name", "title", "comment", "text")
 
 
 @dataclass(frozen=True)
 class QuestInfo:
     id: str
     note: str = ""  # e.g. "#201 daily"
+    desc: str = ""  # human readable description, when quests.json carries one
 
 
 def find_quest_file(root: Path | str = ".") -> Optional[Path]:
@@ -637,7 +640,12 @@ def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
             bits.append(f"#{body['id']}")
         if isinstance(body.get("type"), str):
             bits.append(body["type"])
-        out.append(QuestInfo(qid, " ".join(bits)))
+        desc = ""
+        for key in QUEST_DESC_KEYS:  # the first text field that exists is the description
+            if isinstance(body.get(key), str) and body[key].strip():
+                desc = body[key].strip()
+                break
+        out.append(QuestInfo(qid, " ".join(bits), desc))
     return out
 
 
@@ -694,6 +702,105 @@ def group_quests(
     if extra:
         result.append(("other", extra))
     return result
+
+
+# ---------------------------------------------------------------------- #
+# quest board: two levels (category tab → frequency columns)
+# ---------------------------------------------------------------------- #
+# (category letter in the quest ID, tab label, colour); the order is the tab order
+BOARD_TABS = (
+    ("B", "COM", "#e06c75"),  # sortie
+    ("C", "PVP", "#98c379"),  # exercise
+    ("D", "EXP", "#56b6c2"),  # expedition
+    ("F", "FAC", "#c08b8b"),  # arsenal
+    ("E", "SUP", "#e5a04b"),  # supply / docking
+    ("A", "CMP", "#61afef"),  # composition
+    ("G", "MOD", "#c678dd"),  # modernization
+)
+BOARD_OTHER_TAB = ("?", "OTH", "#abb2bf")
+# (key, column title); the order is the column order. event / misc / other are not periods of the ID itself.
+BOARD_COLUMNS = (
+    ("d", "day"),
+    ("w", "week"),
+    ("m", "month"),
+    ("q", "qtr"),
+    ("y", "year"),
+    ("event", "event"),
+    ("misc", "misc"),
+    ("other", "other"),
+)
+
+
+@dataclass(frozen=True)
+class QuestColumn:
+    key: str
+    title: str
+    ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class QuestTab:
+    code: str  # category letter ("?" for the leftovers)
+    label: str
+    color: str
+    columns: tuple[QuestColumn, ...]
+
+    @property
+    def ids(self) -> list[str]:
+        return [q for col in self.columns for q in col.ids]
+
+    @property
+    def rows(self) -> int:
+        return max((len(c.ids) for c in self.columns), default=0)
+
+    @property
+    def name(self) -> str:
+        return _CATEGORY.get(self.code, "other")
+
+
+def quest_classify(quest_id: str) -> tuple[str, str]:
+    """Quest ID → (category letter, column key). Bd1 → (B, d); 2412B5 → (B, event); anything else → (?, misc)."""
+    m = re.fullmatch(r"([A-Z])([a-z])\d+", quest_id)
+    if m:
+        return m.group(1), (m.group(2) if m.group(2) in _PERIOD else "misc")
+    m = re.fullmatch(r"(\d{4})([A-Z])\d+", quest_id)
+    if m:
+        return m.group(2), "event"
+    return "?", "misc"
+
+
+def quest_tabs(
+    catalog: Sequence[QuestInfo | str], selected: Sequence[Any]
+) -> list[QuestTab]:
+    """Group the catalogue by category, then by frequency. Only tabs / columns that have quests are returned.
+
+    Selected quests that are not in the catalogue go to the ``OTH`` tab (column ``other``) so they are never lost.
+    Event quests are listed newest year-month first; everything else keeps the file order.
+    """
+    ids = [c.id if isinstance(c, QuestInfo) else str(c) for c in catalog]
+    known = set(ids)
+    cells: dict[tuple[str, str], list[str]] = {}
+    for qid in ids:
+        letter, col = quest_classify(qid)
+        if letter not in {b[0] for b in BOARD_TABS}:
+            letter = "?"
+        cells.setdefault((letter, col), []).append(qid)
+    extra = [str(x) for x in selected if str(x) not in known]
+    for qid in extra:
+        cells.setdefault(("?", "other"), []).append(qid)
+    for (letter, col), items in cells.items():
+        if col == "event":
+            items.sort(key=lambda q: q[:4], reverse=True)  # stable: file order inside one month
+    tabs: list[QuestTab] = []
+    for letter, label, color in (*BOARD_TABS, BOARD_OTHER_TAB):
+        columns = tuple(
+            QuestColumn(key, title, tuple(cells[(letter, key)]))
+            for key, title in BOARD_COLUMNS
+            if (letter, key) in cells
+        )
+        if columns:
+            tabs.append(QuestTab(letter, label, color, columns))
+    return tabs
 
 
 def merge_selection(old: Sequence[Any], chosen: Iterable[str]) -> list[Any]:

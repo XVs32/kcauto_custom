@@ -47,10 +47,11 @@ python -m unittest discover -s tests -t . -v
 | `d` | toggle debug mode (`--debug-output`, applies on the next start) |
 | Space | pause / resume kcauto (works anywhere on the dashboard) |
 | Enter / click on the focused box | open the editor on that module (the first click on another box only focuses it; a double click also opens it) |
-| `l` | focus the log; when the log is hidden by the layout, show it full screen (works, but is not shown in the hint bar) |
+| `l` | focus the log; when the log is hidden by the layout, show it full screen |
+| ↓ past the last box | with the log hidden by the layout, shows it full screen and focuses it (so the arrow keys alone can always reach the log, and with it *apply*); ← or ↑ at the top leaves again |
 | Esc | leave the log / full-screen log |
 | `t` | choose the editor language |
-| `q` | quit; asks when there are unsaved changes (**save and quit** / discard / cancel) or kcauto is running |
+| `q` | quit; asks when there are unsaved changes (**save and quit** / discard / cancel) or kcauto is running. The question is answered with ↑ / ↓ + Enter, a click, or `s` / `d` / Esc |
 
 On the log:
 
@@ -149,7 +150,7 @@ help, type, default, current value and issues.
   the item, and Enter on an empty box = OK).
 - While editing a row, ↑ ↓, module shortcuts and `d z w /` are disabled so you cannot leave by accident.
 
-**Mouse:** the first click only selects a row; clicking an already selected row enters editing, where
+**Mouse:** a switch (bool) flips with **one click** anywhere on its row. For the other adjustable fields the first click only selects a row; clicking an already selected row enters editing, where
 `‹ ›` become clickable; clicking another row or pressing Enter confirms. Non-adjustable fields open
 their dialog with one click.
 
@@ -167,31 +168,39 @@ digit-by-digit wheels (like a phone alarm clock).
 | `factory.build_recipe`, `factory.develop_recipe` | 2×2 wheels (top: fuel, steel; bottom: ammo, bauxite), two-level. Level 1: arrows choose a resource or the `[ OK ] [ Cancel ]` cells; level 2: adjust that resource's digits. The saved order is still `[fuel, ammo, steel, bauxite]`. A **Presets** list is read from `data/factory/construct_recipe_preset.json` / `develop_recipe_preset.json`; applying a preset sets the four resources and the matching secretary. The list sits left of the wheels when the terminal is at least 92 columns wide, otherwise above them (`p`, ← or ↑ moves into it) |
 | `factory.build_secretary`, `factory.develop_secretary` | a list of ship types (DE, DD, CL, CLT, CA, CAV, CVL, FBB, BB, BBV, CV, SS, SSV, AV, LHA, CVB, AR, AS, CT, AO) plus **Production ID…**, which opens a digit wheel. Ship type codes stay in English in every language |
 | `combat.fleet_presets`, `pvp.fleet_preset` | a single-value scrolling list: `disable`, `auto`, then 1-15. `fleet_presets` always writes exactly one element (`disable` = empty list); `null` / `0` show as `disable`. `expedition.fleet_preset` is an enum (disable, auto) |
-| `combat.lbas_groups` | three tick boxes: 1 / 2 / 3 |
+| `combat.lbas_groups` | three tick boxes: 1 / 2 / 3. Enter or Space ticks, ↓ moves on to the OK button |
 | string arrays | list editor: paste several items at once (comma / space separated); ↓ enters the list, Enter edits an item, Delete / `x` removes it |
 | `combat.node_selects`, `node_formations`, `node_night_battles` | two-column tables |
-| `scheduler.rules` | a dedicated dialog with exactly two rules: **stop kcauto at HH:MM** (`time:HHMM:stop:kcauto`) and **stop combat after N sorties** (`sorties_run:N:stop:combat`). Space = on/off, Enter = set value, `o` = OK. Other rules are removed when you press OK |
-| `quest.quests` | checklist grouped by prefix (events first, newest first); a group header folds / unfolds it, Space ticks a quest. Only quests in `data/quests/quests.json` (fallback `template/data/quests/quests.json`) are listed; selected quests missing from the file go to an `other` group so they are never lost |
-| `ship_switcher.enabled` ("Akashi repair") | one switch: on fills `ship_switcher.slots` with the fixed Akashi repair rules, off clears them. `ship_switcher.slots` itself is not shown. See *Linked settings* below |
+| `scheduler.rules` | a dedicated dialog with exactly two rules: **stop kcauto at HH:MM** (`time:HHMM:stop:kcauto`) and **stop combat after N sorties** (`sorties_run:N:stop:combat`). ← = off, → = on (Space toggles too), Enter = set value, ↓ = buttons, `o` = OK. Other rules are removed when you press OK |
+| `quest.quests` | **two levels**. Top row: category tabs `COM` (sortie) / `PVP` / `EXP` / `FAC` / `SUP` (plus `CMP`, `MOD`, `OTH` when needed), each with the number of ticked quests. Below: the quests of the chosen category in columns by frequency (`day` / `week` / `month` / `qtr` / `year` / `event` / `misc`), a `*` marks a ticked quest and the line under the board shows the quest's number and description. Keys: ← → choose the category, ↓ or Enter go into it; inside, ← → ↑ ↓ move, **Enter ticks / unticks** (Space too), `a` / `n` tick / untick the whole column, ↑ on the first row goes back to the tabs. ↑ on the tabs, or ↓ below the last quest, moves on to the OK / Cancel buttons. A click on a tab selects it, a click on a quest ticks it, the mouse wheel scrolls. Only quests in `data/quests/quests.json` (fallback `template/data/quests/quests.json`) are listed; selected quests missing from the file go to the `OTH` tab so they are never lost. The description comes from the first text field of the quest entry among `description`, `desc`, `name`, `title`, `comment`, `text`; without one only the number and type are shown |
+| `ship_rotation.enabled` ("Ship rotation") | a plain switch. See *Linked settings* below |
+| `ship_rotation.profile` | an enum whose choices are the profile names of `configs/ship_rotation_profiles.json` (`template/configs/ship_rotation_profiles.json` when you have no copy of your own). Enter or a click cycles them; the list follows the file without a restart. The dashboard card shows the profile and where the profiles come from (`own file` / `template`), or a red warning when the profile is not in the file |
 | unknown keys holding objects / lists | **tree-table editor** (below); scalar unknown keys use a JSON editor |
 | `combat.push_nodes` | adding a node asks for confirmation (y / n); removing does not |
 | expeditions | the first row "All fleets 2/3/4" sets fleets 2, 3 and 4 at once (`auto`, `overnight`, a custom list, or clear); `d` / `z` reset / revert all three. Add presets in `EXPEDITION_PRESETS` in `editor/model.py` |
 
 Lists and tables that have **OK / Cancel** buttons below them: press ↓ at the end of the list to move
 to the buttons, ← → to switch button, Enter / Space to press, ↑ to go back to the list.
+The same holds for the other dialogs, so the arrow keys and Enter alone are enough: in a text box ↓ moves to the buttons
+(an empty list too); on a single digit wheel → past the last digit does; a tick grid goes there with ↓ from its last row.
+A danger confirmation starts on **Cancel**, so a stray Enter never approves it.
 
 ### Linked settings
 
 - `combat.override` off → every `combat.*` setting except `enabled`, `fleet_presets` and `sortie_map`
   is shown in grey: it can still be changed, but kcauto ignores it (it uses the defaults in `data/combat`).
-- **Akashi repair and combat are exclusive**: enabling combat turns Akashi repair off (and clears its
-  rules), and Akashi repair cannot be turned on while combat is enabled. A file that has both on is
-  corrected on load and shows as modified.
-- **Turning combat off** (a real on → off toggle, including `d` reset) turns **Akashi repair** and
+- **Ship rotation and combat are exclusive**: enabling combat turns ship rotation off, and ship rotation
+  cannot be turned on while combat is enabled. A file that has both on is corrected on load and shows as
+  modified.
+- **Turning combat off** (a real on → off toggle, including `d` reset) turns **ship rotation** and
   **passive repair** on. Turning combat on does not touch passive repair. Loading and reverting
   never trigger this.
+- **Old configs**: `ship_switcher.enabled` and `ship_switcher.profile` are carried over to `ship_rotation.enabled`
+  and `ship_rotation.profile` with their values kept (an Akashi-repair user keeps the feature switched on), the legacy
+  `ship_switcher.slots` is dropped (a note says so when it had content). A warning is shown once when this happens and
+  the next save writes the new keys. A saved key preference `module.ship_switcher` is read as `module.ship_rotation`.
 
-### Tree-table editor (`ship_switcher.slots` and unknown keys)
+### Tree-table editor (unknown keys)
 
 Settings without a fixed structure are edited as an expandable table, one node per row:
 
@@ -214,6 +223,8 @@ Settings without a fixed structure are edited as an expandable table, one node p
 | `r` | rename the key (order is kept; duplicate keys are refused) |
 | `t` | change the type (content is kept when it converts cleanly, e.g. `"12"` → 12) |
 | `j` | edit as raw JSON (syntax errors are shown live) |
+
+The buttons under the table (OK, Add, Remove, **Rename**, **Type**, **JSON**, Cancel) do the same as the keys, so the whole editor can be run from the arrow keys or the mouse alone.
 | Ctrl+S or OK | apply; Esc cancels without touching the original |
 
 You edit a working copy, and the top level must keep its type (an object cannot become a list).
@@ -222,7 +233,7 @@ You edit a working copy, and the top level must keep its type (an object cannot 
 
 | Window | Change |
 |---|---|
-| < 72 columns | the module list is hidden; a one-row "‹ previous [ current ] next ›" switcher is shown on top, centred on the current module (click the left / right third, or use `[` `]` and the module shortcuts) |
+| < 72 columns | the module list is hidden; a one-row "‹ previous [ current ] next ›" switcher is shown on top, centred on the current entry (click the left / right third, or use `[` `]` and the module shortcuts). The first entry is **`..`**, placed before the first module, like the first row of the module list: stepping back from the first module lands on it, a click on a visible `..` neighbour or on the middle of the switcher while `..` is current leaves the editor (Enter does too; ↓ returns to the fields, ↑ on the first field row moves onto it) |
 | < 50 columns | every field takes two rows (label, value) |
 | dialogs < 70 columns | less padding; table inputs are laid out vertically |
 | any narrow width | the top info row, hint bar and dashboard status bar drop minor items first; **quit, the file name (with `*`) and the error / warning count are always kept** |
@@ -230,6 +241,32 @@ You edit a working copy, and the top level must keep its type (an object cannot 
 
 **Mouse:** wheel widgets can be clicked above / below the centre to scroll to that item, and the mouse
 wheel scrolls them (up = previous value); buttons can be clicked; the mouse wheel also scrolls lists.
+
+## Selecting and copying text
+
+Dragging or double clicking no longer highlights text anywhere in the UI (`KcautoCui.ALLOW_SELECT` is off). The one place
+where text can be selected is the **log box**: drag with the left button over the log, the text is highlighted and, when the
+button is released, copied to the clipboard (a toast shows the first copied line). Dragging above or below the box scrolls it.
+A plain click clears the selection (and, as before, a click on a focused log applies); a drag never counts as a click. The
+right button clears the selection first (only then does it leave the log), and so does leaving the log.
+
+The terminal's own copy keys (Ctrl+Shift+C, Ctrl+C with a terminal selection) are not needed and cannot copy this selection:
+the highlight is drawn by the program and the terminal does not know about it. To use the terminal's selection instead, hold
+Shift while dragging (it also selects the neighbouring boxes).
+
+Copying uses the platform's clipboard tool first (`pbcopy`, `clip`, `wl-copy`, `xclip` / `xsel`, or `clip.exe` under WSL, see
+`clipboard.py`) and OSC 52 (`App.copy_to_clipboard`) as well, which is the only route over ssh. OSC 52 is silently ignored by
+some terminals (macOS Terminal.app, iTerm2 without clipboard access), so the toast says which route worked; when only OSC 52
+could be used it is a warning. The selection works on the displayed (word-wrapped) lines, so a long line that was wrapped is
+copied as several lines. The logic is in `logselect.py` and `clipboard.py` (pure, tested) and `widgets/logbox.py`.
+
+## Mouse buttons
+
+**Left button = confirm** (select, tick, press, open). **Right button = cancel / previous page**, wherever the pointer is:
+it does exactly what Esc does on the top screen. A dialog is cancelled (a digit wheel being adjusted first drops that
+change), the confirmation questions answer *Cancel* / *No*, in the editor an edit in progress is dropped and otherwise the
+editor goes back to the dashboard, and on the dashboard the log is left. The right button never acts as a left click:
+both its press and its release are consumed by the app (`KcautoCui.on_event`).
 
 ## Custom shortcut keys
 
@@ -245,7 +282,7 @@ Add a `keys` section to `configs/cui_prefs.json` with only the keys you want to 
 | Action id | Default | Where |
 |---|---|---|
 | `quit` `pause` `log` `language` `toggle` `debug` | `q space l t \ d` | dashboard |
-| `module.combat` `.expedition` `.pvp` `.quest` `.scheduler` `.factory` `.passive_repair` `.ship_switcher` `.event_reset` `.general` | `c e p u s f r h v g` | dashboard and editor |
+| `module.combat` `.expedition` `.pvp` `.quest` `.scheduler` `.factory` `.passive_repair` `.ship_rotation` `.event_reset` `.general` | `c e p u s f r h v g` | dashboard and editor |
 | `module.other` | `o` | editor only (unknown keys) |
 | `editor.reset_default` `editor.undo` `editor.search` `editor.module_prev` `editor.module_next` | `d z / [ ]` | editor |
 
