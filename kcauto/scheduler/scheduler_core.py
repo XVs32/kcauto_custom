@@ -17,6 +17,7 @@ from util.logger import Log
 
 
 class SchedulerCore(object):
+    enable = False
     rules = []
     stop_timers = []
     wake_timers = []
@@ -29,6 +30,7 @@ class SchedulerCore(object):
         self.update_from_config()
 
     def update_from_config(self):
+        self.enable = cfg.config.scheduler.enabled
         self.rules = []
         self.stop_timers = []
         self.wake_timers = []
