@@ -777,6 +777,14 @@ class Kca(object):
                     Log.log_debug_1(f"{tag} key={key!r}: unknown factory quest type")
                     continue
 
+            elif key.split("@", 1)[0].startswith("practice_"):
+                # pvp quests have no map; nothing to resolve here.
+                Log.log_debug_1(
+                    f"{tag} key={key!r}: practice requirement, remaining={remaining} "
+                    f"(no map to resolve)"
+                )
+                continue
+
             else:
                 # sortie: map id comes from the key suffix ("12", "16", "722", "5-4"),
                 # then the description ("1-2 S"), then goal `maparea` ([61] -> "61").
@@ -800,6 +808,26 @@ class Kca(object):
                 else:
                     raw_nums = [str(m) for m in maparea]
                     source = "maparea"
+                    # A single key with several maparea entries (e.g. quests 226/229/241:
+                    # maparea [21..25], required 5) is an ANY-OF requirement: the count is
+                    # shared across all listed maps. Picking one is a policy decision, so
+                    # return nothing and let the caller's fallback (recommended_map) choose.
+                    if len(raw_nums) > 1:
+                        Log.log_debug_1(
+                            f"{tag} key={key!r}: any-of maparea {raw_nums}, "
+                            f"remaining={remaining}; leaving map choice to caller fallback"
+                        )
+                        continue
+
+                if not raw_nums and key.split("@", 1)[0] in (
+                    "battle", "battle_win", "battle_rank_s", "battle_boss", "battle_boss_win", "sally"
+                ):
+                    # e.g. quests 201/210/214/216: "sortie N times" on any map.
+                    Log.log_debug_1(
+                        f"{tag} key={key!r}: any-map battle requirement, "
+                        f"remaining={remaining}; no specific map to return"
+                    )
+                    continue
 
                 if not raw_nums:
                     Log.log_warn(
@@ -863,14 +891,37 @@ class Kca(object):
             "722": MapEnum.W7_2_M,
             "731": MapEnum.W7_3_E,
             "732": MapEnum.W7_3_P,
+            "751": MapEnum.W7_5_K,
+            "752": MapEnum.W7_5_Q,
+            "753": MapEnum.W7_5_T,
             "7-2-1": MapEnum.W7_2_G,
             "7-2-2": MapEnum.W7_2_M,
             "7-3-1": MapEnum.W7_3_E,
             "7-3-2": MapEnum.W7_3_P,
+            "7-5-1": MapEnum.W7_5_K,
+            "7-5-2": MapEnum.W7_5_Q,
+            "7-5-3": MapEnum.W7_5_T,
         }
 
         if num in special_mappings:
             return special_mappings[num]
+
+        if num.isdigit() and len(num) == 3:
+            # multi-phase gauge id (map + phase). Known ones are in the table above;
+            # unknown ones fall back to the plain map (e.g. 764 -> B-7-6).
+            cand = f"B-{num[0]}-{num[1]}"
+            try:
+                enum_item = MapEnum(cand)
+            except (ValueError, KeyError):
+                enum_item = None
+            if enum_item is not None:
+                Log.log_warn(
+                    f"Gauge id {num!r} is not in special_mappings; falling back to {cand}. "
+                    f"Add a mapping if this phase needs its own config."
+                )
+                return enum_item.without_quest_enum
+            Log.log_warn(f"MapEnum not found for gauge id {num!r}")
+            return None
 
         if "-" in num:
             map_str = f"B-{num}"
