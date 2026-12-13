@@ -164,7 +164,7 @@ def _ship_rotation(v: Mapping[str, Any]) -> list[Line]:
         return [(profile, ""), ("combat on" if srp.forced_off(v) else "off", "dim")]
     if state == "missing":
         return [(profile, "bold red"), ("not in the profiles file", "red")]
-    own = srp.load().source == srp.RULES_FILES[0]
+    own = srp.load().source == srp.RULES_FILE.replace("|", "/")
     return [(profile, "bold"), ("own file" if own else "template", "dim")]
 
 
