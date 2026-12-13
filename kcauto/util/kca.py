@@ -1,4 +1,5 @@
 import cv2
+import re
 import numpy as np
 import os
 import glob
@@ -645,6 +646,13 @@ class Kca(object):
         """method to get the remaining action needed for the specified quest.
             For example, the remaining sorties needed for quest Bm3 could be {1-4:1, 3-5:0}
 
+        Supported poi quest_goal key shapes (see poi assets/data/quest_goal/*.cson):
+            - "battle_boss_win_rank_s@12"  : map id in key suffix (fuzzy quests, e.g. 280)
+            - "battle_boss_win_rank_s"     : map id only in goal `maparea: [61]` (e.g. 256, 265)
+            - "mission_success@3"          : expedition in key suffix / description
+            - "mission_success"            : expedition names in goal `mission: [...]` (e.g. 424,
+                                             where description is only the generic "遠征")
+
         Args:
             target_quest (Quest): The quest to check, in the form of Quest object.
 
@@ -652,6 +660,7 @@ class Kca(object):
             dict with key of quest name, and value of remaining actions needed.
             return None if quest is not combat type, poi is unavailable, or quest count cannot be read.
         """
+        tag = f"[quest_count {target_quest.name}/{target_quest.quest_id}]"
 
         poi_quest_stats = self.get_poi_quest_stats()
 
@@ -670,6 +679,10 @@ class Kca(object):
 
         quest_id = str(target_quest.quest_id)
         records = poi_quest_stats.get("records", {})
+        Log.log_debug_1(
+            f"{tag} poi top-level keys={list(poi_quest_stats.keys())}, "
+            f"tracked record ids={sorted(records.keys(), key=str)}"
+        )
 
         if quest_id not in records:
             Log.log_debug_1(
@@ -679,54 +692,169 @@ class Kca(object):
             return None
 
         quest_record = records[quest_id]
+        # questGoals holds the static quest definition (same keys as records);
+        # used as a fallback source of `description` / `maparea` / `mission` / `required`.
+        quest_goal = (poi_quest_stats.get("questGoals") or {}).get(quest_id) or {}
+        Log.log_debug_2(f"{tag} raw record={quest_record}")
+        Log.log_debug_2(f"{tag} raw questGoal={quest_goal}")
         action = {}
 
-        def get_remaining(obj):
+        def get_remaining(obj, goal_obj):
             if not isinstance(obj, dict):
                 return 0
-            return max(0, obj.get("required", 0) - obj.get("count", 0))
+            required = obj.get("required")
+            if required is None and isinstance(goal_obj, dict):
+                required = goal_obj.get("required")
+            return max(0, (required or 0) - obj.get("count", 0))
+
+        def as_list(x):
+            if x is None:
+                return []
+            return list(x) if isinstance(x, (list, tuple)) else [x]
 
         for key, val in quest_record.items():
             if key == "id" or not isinstance(
                 val, dict
             ):  # skip non-quest-requirements keys
+                Log.log_debug_2(f"{tag} skip non-requirement key={key!r}")
                 continue
 
-            remaining = get_remaining(val)
+            goal_val = quest_goal.get(key)
+            goal_val = goal_val if isinstance(goal_val, dict) else {}
+
+            remaining = get_remaining(val, goal_val)
+            Log.log_debug_1(
+                f"{tag} key={key!r} count={val.get('count')} "
+                f"required={val.get('required', goal_val.get('required'))} "
+                f"remaining={remaining}"
+            )
             if remaining <= 0:
                 continue
+
+            # "battle_boss_win_rank_s@12" -> "12" ; "mission_success@警備任務" -> "警備任務"
+            key_suffix = key.split("@", 1)[1] if "@" in key else None
+
+            # description: records (old format) -> questGoals (new format) -> None
+            desc = val.get("description") or goal_val.get("description")
+            # maparea / mission only exist in the goal definition (or newer records)
+            maparea = as_list(val.get("maparea") or goal_val.get("maparea"))
+            mission = as_list(val.get("mission") or goal_val.get("mission"))
+            Log.log_debug_2(
+                f"{tag} key={key!r} suffix={key_suffix!r} desc={desc!r} "
+                f"maparea={maparea} mission={mission}"
+            )
 
             if target_quest.category.is_expedition():
                 import expedition.expedition_core as exp
 
-                exp_name = val.get("description", None)
+                # Try, in order: description (old format: "3"/"A1"), key suffix,
+                # then every name in goal `mission`. New-format description may be a
+                # generic word such as "遠征", so a failed lookup must not stop us.
+                candidates = [c for c in [desc, key_suffix, *mission] if c]
+                resolved = False
+                for cand in candidates:
+                    map_enum = exp.expedition.get_exp_enum_from_name(str(cand))
+                    if map_enum:
+                        action[map_enum] = action.get(map_enum, 0) + remaining
+                        Log.log_debug_1(
+                            f"{tag} key={key!r}: expedition {cand!r} -> "
+                            f"{map_enum} remaining={remaining}"
+                        )
+                        resolved = True
+                        break
+                    Log.log_debug_2(f"{tag} expedition candidate {cand!r} not recognised")
+                if not resolved:
+                    Log.log_debug_1(
+                        f"{tag} key={key!r}: no expedition resolved from {candidates}"
+                    )
 
-                if exp_name == None:
-                    continue
-
-                map_enum = exp.expedition.get_exp_enum_from_name(exp_name)
-                if map_enum:
-                    action[map_enum] = remaining
-                else:
-                    continue
-            if target_quest.category.is_factory():
+            elif target_quest.category.is_factory():
                 if target_quest.is_factroy_development_quest():
                     action[fty.factory.DEVELOPMENT] = remaining
                 elif target_quest.is_factroy_construction_quest():
                     action[fty.factory.CONSTRUCTION] = remaining
                 else:
+                    Log.log_debug_1(f"{tag} key={key!r}: unknown factory quest type")
                     continue
+
+            elif key.split("@", 1)[0].startswith("practice_"):
+                # pvp quests have no map; nothing to resolve here.
+                Log.log_debug_1(
+                    f"{tag} key={key!r}: practice requirement, remaining={remaining} "
+                    f"(no map to resolve)"
+                )
+                continue
+
             else:
-                desc = val.get("description", "")  # fallback for sortie without @
-                if "-" in desc:
-                    try:
-                        raw_num = desc.split(" ")[0]
-                        mapped_enum = self.string_to_mapenum(raw_num)
-                        if mapped_enum:
-                            action[mapped_enum] = remaining
-                    except Exception:
+                # sortie: map id comes from the key suffix ("12", "16", "722", "5-4"),
+                # then the description ("1-2 S"), then goal `maparea` ([61] -> "61").
+                map_suffix = (
+                    key_suffix if key_suffix and re.fullmatch(r"[\d-]+", key_suffix) else None
+                )
+                # description like "1-2 S" -> "1-2" (only if it looks like a map)
+                desc_map = desc.split(" ")[0] if desc and "-" in desc else None
+
+                # poi quirk: quest 893 uses key "@62" for 7-1 (description "7-1 S").
+                # If a description is available and disagrees with the key, trust it.
+                if map_suffix and (
+                    not desc_map
+                    or desc_map.replace("-", "") == map_suffix.replace("-", "")
+                ):
+                    raw_nums = [map_suffix]
+                    source = "key suffix"
+                elif desc_map or map_suffix:
+                    raw_nums = [desc_map or map_suffix]
+                    source = "description" if desc_map else "key suffix"
+                else:
+                    raw_nums = [str(m) for m in maparea]
+                    source = "maparea"
+                    # A single key with several maparea entries (e.g. quests 226/229/241:
+                    # maparea [21..25], required 5) is an ANY-OF requirement: the count is
+                    # shared across all listed maps. Picking one is a policy decision, so
+                    # return nothing and let the caller's fallback (recommended_map) choose.
+                    if len(raw_nums) > 1:
+                        Log.log_debug_1(
+                            f"{tag} key={key!r}: any-of maparea {raw_nums}, "
+                            f"remaining={remaining}; leaving map choice to caller fallback"
+                        )
                         continue
 
+                if not raw_nums and key.split("@", 1)[0] in (
+                    "battle", "battle_win", "battle_rank_s", "battle_boss", "battle_boss_win", "sally"
+                ):
+                    # e.g. quests 201/210/214/216: "sortie N times" on any map.
+                    Log.log_debug_1(
+                        f"{tag} key={key!r}: any-map battle requirement, "
+                        f"remaining={remaining}; no specific map to return"
+                    )
+                    continue
+
+                if not raw_nums:
+                    Log.log_warn(
+                        f"{tag} key={key!r}: no map id found in suffix/description/maparea "
+                        f"(remaining={remaining}); requirement ignored"
+                    )
+                    continue
+
+                for raw_num in raw_nums:
+                    try:
+                        mapped_enum = self.string_to_mapenum(raw_num)
+                    except Exception as e:
+                        Log.log_warn(f"{tag} key={key!r}: map parse failed for {raw_num!r}: {e}")
+                        continue
+                    if mapped_enum:
+                        action[mapped_enum] = remaining
+                        Log.log_debug_1(
+                            f"{tag} key={key!r}: map {raw_num!r} (from {source}) -> "
+                            f"{mapped_enum} remaining={remaining}"
+                        )
+                    else:
+                        Log.log_warn(
+                            f"{tag} key={key!r}: map {raw_num!r} (from {source}) "
+                            f"did not map to a MapEnum"
+                        )
+
+        Log.log_debug_1(f"{tag} result={action if action else None}")
         return action if action else None
 
     def _dump_poi_quest_stats_for_debug(self, poi_quest_stats, target_quest: Quest):
@@ -763,14 +891,37 @@ class Kca(object):
             "722": MapEnum.W7_2_M,
             "731": MapEnum.W7_3_E,
             "732": MapEnum.W7_3_P,
+            "751": MapEnum.W7_5_K,
+            "752": MapEnum.W7_5_Q,
+            "753": MapEnum.W7_5_T,
             "7-2-1": MapEnum.W7_2_G,
             "7-2-2": MapEnum.W7_2_M,
             "7-3-1": MapEnum.W7_3_E,
             "7-3-2": MapEnum.W7_3_P,
+            "7-5-1": MapEnum.W7_5_K,
+            "7-5-2": MapEnum.W7_5_Q,
+            "7-5-3": MapEnum.W7_5_T,
         }
 
         if num in special_mappings:
             return special_mappings[num]
+
+        if num.isdigit() and len(num) == 3:
+            # multi-phase gauge id (map + phase). Known ones are in the table above;
+            # unknown ones fall back to the plain map (e.g. 764 -> B-7-6).
+            cand = f"B-{num[0]}-{num[1]}"
+            try:
+                enum_item = MapEnum(cand)
+            except (ValueError, KeyError):
+                enum_item = None
+            if enum_item is not None:
+                Log.log_warn(
+                    f"Gauge id {num!r} is not in special_mappings; falling back to {cand}. "
+                    f"Add a mapping if this phase needs its own config."
+                )
+                return enum_item.without_quest_enum
+            Log.log_warn(f"MapEnum not found for gauge id {num!r}")
+            return None
 
         if "-" in num:
             map_str = f"B-{num}"
@@ -779,9 +930,7 @@ class Kca(object):
             map_str = f"B-{num[0]}-{num[1]}"
 
         else:
-            Log.log_error(
-                f"Unknown map string format found: {map_str} (Original input: {num})"
-            )
+            Log.log_error(f"Unknown map string format found: {num!r}")
             return None
 
         try:
@@ -794,6 +943,57 @@ class Kca(object):
             return None
 
     def get_poi_quest_stats(self):
+        """Fetch poi quest store and log/dump the raw payload for debugging."""
+        mode = cfg.config.general.interaction_mode
+        stats = self._fetch_poi_quest_stats()
+        try:
+            if not isinstance(stats, dict):
+                Log.log_debug_1(
+                    f"[poi_raw] mode={mode} returned non-dict: {type(stats).__name__}"
+                )
+            else:
+                records = stats.get("records") or {}
+                goals = stats.get("questGoals") or {}
+                Log.log_debug_1(
+                    f"[poi_raw] mode={mode} keys={list(stats.keys())} "
+                    f"records={len(records)} questGoals={len(goals)} "
+                    f"error={stats.get('error')!r}"
+                )
+                Log.log_debug_1(
+                    f"[poi_raw] record ids={sorted(records.keys(), key=str)}"
+                )
+                # which records have a matching questGoals entry, and what do they carry
+                for qid, rec in records.items():
+                    goal = goals.get(qid)
+                    req_keys = (
+                        [k for k, v in rec.items() if isinstance(v, dict)]
+                        if isinstance(rec, dict)
+                        else []
+                    )
+                    Log.log_debug_2(
+                        f"[poi_raw] quest {qid}: requirement keys={req_keys} "
+                        f"has_goal={goal is not None}"
+                    )
+                self._dump_poi_quest_stats_raw(stats)
+        except Exception as e:
+            Log.log_warn(f"[poi_raw] failed to log poi quest stats: {e}")
+        return stats
+
+    def _dump_poi_quest_stats_raw(self, stats):
+        """Always dump the full poi quest store when --debug-output is on."""
+        if not (arg.args.parsed_args is not None and arg.args.parsed_args.debug_output):
+            return
+        timestamp = datetime.now().strftime("%Y-%m-%d-%H-%M-%S-%f")
+        dump_path = f"debug|poi_quest_raw_{timestamp}.json"
+        try:
+            JsonData.dump_json(stats, dump_path, pretty=True)
+            Log.log_debug_1(
+                f"[poi_raw] dumped full poi quest store to {JsonData.create_path(dump_path)}"
+            )
+        except Exception as e:
+            Log.log_warn(f"[poi_raw] failed to dump poi quest store: {e}")
+
+    def _fetch_poi_quest_stats(self):
         import json
 
         Log.log_debug_1("get poi quests stats...")
@@ -860,6 +1060,7 @@ class Kca(object):
                 return poi_quests
             else:
                 Log.log_error("Failed to parse CDP response data structure from poi.")
+                Log.log_debug_1(f"[poi_raw] unparsable CDP response: {resp_dict}")
                 return {}
 
         except Exception as e:
