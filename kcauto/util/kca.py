@@ -764,7 +764,7 @@ class Kca(object):
                         break
                     Log.log_debug_2(f"{tag} expedition candidate {cand!r} not recognised")
                 if not resolved:
-                    Log.log_warn(
+                    Log.log_debug_1(
                         f"{tag} key={key!r}: no expedition resolved from {candidates}"
                     )
 
