@@ -402,8 +402,6 @@ class KcautoCui(App):
                     ),
                     timeout=4,
                 )
-        for message in self.store.pop_migration_notes():  # a config upgrade done while loading
-            self.notify(message, severity="warning", timeout=8)
         values = self.store.as_dict()
         if key is None:
             for card in self._dash.query(ModuleCard):
