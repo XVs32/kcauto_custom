@@ -2,23 +2,65 @@ _Journey of a thousand miles begins with single step._
 
 ---
 
-![Panel](https://github.com/XVs32/kcauto_custom/assets/16824564/0d582a36-60fb-4e18-b660-4b4c84a5cb18)
+## The dashboard
 
+Run `kcauto_cui` and you will see the dashboard:
 
-* Move around
-    * Arrow key
-* Confirm/Select
-    * Enter key
-* Exit
-    * Esc key
-* Pause on fly
-    * Spacebar
+![Dashboard overview (wide terminal: cards on the left, log on the right)](assets/dashboard_overview_wide.png)
+***A dashboard overview***
+
+* Top bar: kcauto status (stopped / running / paused), CPU, memory and uptime of the kcauto process
+* Cards: one box per module, each showing a short summary of its current settings
+* Log: the output of kcauto
+* Bottom bar: the keys you can use right now
+
+Layout follows the size of your terminal: if there is not enough room, log sits below the cards.
+
+| | |
+|---|---|
+| ![Dashboard in a narrow terminal (log hidden / full-screen log)](assets/dashboard_overview_narrow.png) | ![TODO-02 Dashboard in a narrow terminal (log hidden / full-screen log)](assets/log_overview_narrow.png) |
+***Narrow ver dashboard***
+
+### Controls
+
+* Enter: `Enter` key / Mouse left click
+* Cancel: `Esc` key / Mouse right click
+* Move around: `Arrow` keys
+* Pause / resume: `Space` key
 
 ---
-### Expedition
-![image](https://github.com/XVs32/kcauto_custom/assets/16824564/2846046b-4800-4e67-8a3b-eb8bea06a706)
 
-The expedition sets are locate in `.\data\expedition\expedition_preset.json`  
+### Combat
+
+Press `Enter` (or click) on a card to open its editor.
+
+![Combat card on the dashboard](assets/card_combat.png)
+
+#### Manual sortie mode
+
+First, in sortie map, select the map we are heading to,  
+please be noted that `auto` mode is not available in beginner guide.
+
+![Sortie map dialog](assets/card_combat_manual_sortie.png)
+
+Then select your kancolle in-game fleet preset (select `disable` to use the current fleet).
+
+![Fleet preset dialog](assets/card_combat_fleet_preset.png)
+
+---
+
+### Expedition
+
+![Expedition card on the dashboard](assets/card_expedition.png)
+
+The card shows the expedition set of fleet 2 / 3 / 4, and whether `auto assign` is on.
+
+First, let's turn off `auto assign`, this is not available in beginner guide.
+
+![Expedition editor: fleet preset set to disable](assets/card_expedition_set_fleets_assign_diable.png)
+
+Next, select **fleets 2 / 3 / 4 at once**.
+Expedition sets are locate in `.\data\expedition\expedition_preset.json`
 You can change the expedition Id as needed.
 ```
 {
@@ -30,58 +72,53 @@ You can change the expedition Id as needed.
 }
 ```
 
-Auto assign is not available in beginner guide, select `disable` here please.  
-![image](https://github.com/XVs32/kcauto_custom/assets/16824564/d2e35af7-314a-4226-9a1b-ede83bd1926f)
+![Expedition editor: the "all fleets" row and its dialog](assets/card_expedition_set_all_fleets.png)
 
 ---
-### Combat
 
-![image](https://user-images.githubusercontent.com/16824564/236396966-32b58de4-0aaa-481e-a2fc-f31213592a8d.png)
+#### Ship rotation (Akashi repair / nozaki farm)
 
-#### Manual sortie mode
-First, select your map with arrow key.  
-![image](https://user-images.githubusercontent.com/16824564/236397921-9c79af0b-1edb-44b3-a0ee-8609d54b790a.png)  
-Then select your kancolle in-game fleet preset(select `disable` to use the current fleet).  
-![image](https://user-images.githubusercontent.com/16824564/236398074-ffff1651-e646-4331-979f-ca4c4d9873bf.png)  
+In ship rotation card, you could choose to turn on akashi repair / nozaki farm
+(you need an akashi kai / nokaki kai to use this)
 
-#### Akashi repair
-After selecting `disable(akashi mode)` in sortie menu,  
-you could choose to turn on akashi repair.  
-(you need an akashi kai to use this)  
-![image](https://user-images.githubusercontent.com/16824564/236397397-689805f8-bfb5-4034-b5b1-14f11d9ce40c.png)
+![ship rotation card](assets/card_ship_rotation.png)
+![ship rotation card rules select](assets/card_ship_rotation_rule.png)
 
 ---
 
 ### PVP
-Disalbe pvp or select the kancolle in-game fleet preset for pvp  
-![image](https://user-images.githubusercontent.com/16824564/236402275-ee8a1fc6-812c-4208-bbfa-f0f6629a035b.png)
+
+Turn pvp on with the switch on its card, then open the editor and select the kancolle in-game fleet preset for pvp (or `disable`).
+
+![PVP card](assets/card_pvp.png)
+![PVP preset dialog](assets/card_pvp_fleet_preset.png)
 
 ---
 
 ### Scheduler
 
-![image](https://user-images.githubusercontent.com/16824564/236401065-96636c78-fcc9-476f-89bb-690e27a17657.png)
+![Scheduler card](assets/card_scheduler.png)
 
 #### End time
-The time to shutdown kcauto_custom(select the time with arrow key)  
+The time to shutdown kcauto_custom.  
 (you should never run kcauto_custom 7/24)
 
-![image](https://user-images.githubusercontent.com/16824564/236399553-8897a4ec-7d5c-4977-a039-752925a18fe7.png)
+![Scheduler end time](assets/card_scheduler_end_time.png)
 
 #### Sortie count
-After the specified number of sorties, kcauto_custom will stop sortie.  
-(select the sortie count with arrow key)  
-![image](https://user-images.githubusercontent.com/16824564/236400038-03892b63-9cc9-4442-a490-2ce8ca0396c1.png)
+After the specified number of sorties, kcauto_custom will stop sortie.
+
+![Scheduler sortie count](assets/card_scheduler_sortie_count.png)
 
 ---
 
-### Quest panel
+### Quests
 
-<img width="445" height="340" alt="image" src="https://github.com/user-attachments/assets/2fe76be4-ce87-40e1-a4a5-612383a8a72b" />
+![Quest card on the dashboard](assets/card_quest.png)
 
-Press `?` (shift + /) key in home page,  
-you can select what quest kcauto_custom will attempt to finish,  
-press `?` again to leave quest panel
+![Quest dialog: category tabs and frequency columns](assets/card_quest_select.png)
+
+* You can select what quest kcauto_custom will attempt to finish here
 
 ---
 
@@ -89,13 +126,15 @@ press `?` again to leave quest panel
 
 #### On your first run, you would need to start kcauto in splash screen
 
-![???](assets/569605507.png)
+![](assets/569605507.png)
 
-Select log panel, and reload your config.  
-![image](https://user-images.githubusercontent.com/16824564/236402505-1eade161-ca58-4ab4-80da-7f9d7ff4bbc1.png)  
-![image](https://user-images.githubusercontent.com/16824564/236402785-c0cd0858-cbad-41be-8c83-500a2e99003c.png)
+Select log panel, and reload your config.
 
+![Focus on log panel](assets/dashboard_focus_log.png)
 
+![Dashboard with kcauto running: status bar and log](assets/dashboard_startup.png)
+
+Your settings are saved in `configs/config_cui.json`.
 
 You might get hit by the following error on the first run:
 ```java
@@ -120,19 +159,5 @@ you are fine and can simply run kcauto_custom for second time.
 
 <img width="870" height="256" alt="image" src="https://github.com/user-attachments/assets/0be41038-5a54-4f44-a7e8-60657589a91c" />
 
-*All the temp files kcauto_custom acquire from kancolle*
-
-~~***For Windows user:***~~  
-~~There are reports show that kcauto_custom does not work well with `chrome_driver` mode on Windows.~~   
-~~If you are having issue on mouse control,~~  
-~~it is recommended to switch to `direct_control` mode.~~  
-
-~~**How to:**~~  
-~~1. Run kcauto_custom once~~  
-~~2. Close kcauto_custom~~  
-~~3. Open `configs/config_cui.json`~~  
-~~4. Edit `"general.interaction_mode": "chrome_driver",` => `"general.interaction_mode": "direct_control",`~~  
-~~5. Save and close~~  
-
-Windows mouse issue should be fixed in latest version.(2026/07/28)
+***All the temp files kcauto_custom acquire from kancolle***
 
