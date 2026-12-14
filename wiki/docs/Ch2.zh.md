@@ -76,10 +76,10 @@ _千里之行，始於足下。_
 
 ---
 
-#### 艦船輪替 (Ship rotation：明石維修 / nozaki farm)
+#### 自動輪替 (明石維修 / 野埼刷閃)
 
-在 ship rotation 卡片中，可以選擇開啟明石維修 / nozaki farm  
-（此功能需要明石改 / nozaki 改才能使用）
+在自動輪替中，可以選擇開啟明石維修 / 野埼刷閃  
+（此功能需要明石改 / 野埼改才能使用）
 
 ![Ship rotation 卡片](assets/card_ship_rotation.png)
 ![Ship rotation 規則選擇](assets/card_ship_rotation_rule.png)
@@ -88,7 +88,7 @@ _千里之行，始於足下。_
 
 ### 演習 (PVP)
 
-用卡片上的開關開啟演習功能，再開啟編輯畫面，選擇遊戲內用於演習的編成記錄（或選擇 `disable`）。
+演習功能內可選擇遊戲內用於演習的編成記錄（或選擇 `disable`）。
 
 ![PVP 卡片](assets/card_pvp.png)
 ![PVP 編成記錄對話框](assets/card_pvp_fleet_preset.png)
@@ -161,16 +161,3 @@ _千里之行，始於足下。_
 
 ***kcauto_custom 從艦隊Collection 取得的所有暫存檔***
 
-~~***Windows 使用者請注意：***~~  
-~~有回報指出 kcauto_custom 在 Windows 上使用 `chrome_driver` 模式時運作得不太順暢。~~  
-~~如果你遇到滑鼠控制方面的問題，~~  
-~~建議切換至 `direct_control` 模式。~~  
-
-~~**設定方法：**~~  
-~~1. 運行 kcauto_custom 一次~~  
-~~2. 關閉 kcauto_custom~~  
-~~3. 開啟 `configs/config_cui.json`~~  
-~~4. 修改 `"general.interaction_mode": "chrome_driver",` => `"general.interaction_mode": "direct_control",`~~  
-~~5. 存檔並關閉~~  
-
-Windows 的滑鼠問題應已在最新版本中修復 (2026/07/28)。
