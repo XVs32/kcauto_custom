@@ -88,7 +88,7 @@ In ship rotation card, you could choose to turn on akashi repair / nozaki farm
 
 ### PVP
 
-Turn pvp on with the switch on its card, then open the editor and select the kancolle in-game fleet preset for pvp (or `disable`).
+Disalbe pvp or select the kancolle in-game fleet preset for pvp.
 
 ![PVP card](assets/card_pvp.png)
 ![PVP preset dialog](assets/card_pvp_fleet_preset.png)
@@ -118,7 +118,7 @@ After the specified number of sorties, kcauto_custom will stop sortie.
 
 ![Quest dialog: category tabs and frequency columns](assets/card_quest_select.png)
 
-* You can select what quest kcauto_custom will attempt to finish here
+You can select what quest kcauto_custom will attempt to finish here
 
 ---
 
