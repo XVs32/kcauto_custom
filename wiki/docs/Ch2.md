@@ -1,4 +1,4 @@
-_Journey of a thousand miles begins with single step._
+_Journey of a thousand miles begins with a single step._
 
 ---
 
@@ -18,7 +18,7 @@ Layout follows the size of your terminal: if there is not enough room, log sits 
 
 | | |
 |---|---|
-| ![Dashboard in a narrow terminal (log hidden / full-screen log)](assets/dashboard_overview_narrow.png) | ![TODO-02 Dashboard in a narrow terminal (log hidden / full-screen log)](assets/log_overview_narrow.png) |
+| ![Dashboard in a narrow terminal (log hidden / full-screen log)](assets/dashboard_overview_narrow.png) | ![Full-screen log in a narrow terminal](assets/log_overview_narrow.png) |
 ***Narrow ver dashboard***
 
 ### Controls
@@ -39,7 +39,7 @@ Press `Enter` (or click) on a card to open its editor.
 #### Manual sortie mode
 
 First, in sortie map, select the map we are heading to,  
-please be noted that `auto` mode is not available in beginner guide.
+please note that `auto` mode is not available in beginner guide.
 
 ![Sortie map dialog](assets/card_combat_manual_sortie.png)
 
@@ -57,10 +57,10 @@ The card shows the expedition set of fleet 2 / 3 / 4, and whether `auto assign` 
 
 First, let's turn off `auto assign`, this is not available in beginner guide.
 
-![Expedition editor: fleet preset set to disable](assets/card_expedition_set_fleets_assign_diable.png)
+![Expedition editor: fleet preset set to disable](assets/card_expedition_set_fleets_assign_disable.png)
 
 Next, select **fleets 2 / 3 / 4 at once**.
-Expedition sets are locate in `.\data\expedition\expedition_preset.json`
+Expedition sets are located in `.\data\expedition\expedition_preset.json`
 You can change the expedition Id as needed.
 ```
 {
@@ -79,7 +79,7 @@ You can change the expedition Id as needed.
 #### Ship rotation (Akashi repair / nozaki farm)
 
 In ship rotation card, you could choose to turn on akashi repair / nozaki farm
-(you need an akashi kai / nokaki kai to use this)
+(you need an akashi kai / nozaki kai to use this)
 
 ![ship rotation card](assets/card_ship_rotation.png)
 ![ship rotation card rules select](assets/card_ship_rotation_rule.png)
@@ -153,8 +153,8 @@ You might get hit by the following error on the first run:
 [ERROR][2026-02-23 17:35:36] [Errno 2] No such file or directory: 'data/temp/equipment_list.json'
 ```
 
-This is because kcauto_custom has never get the data it needs from kancolle.  
-As long as your `data/temp` folder is fill with the following files after the first run,  
+This is because kcauto_custom has not retrieved the data it needs from kancolle.  
+As long as your `data/temp` folder is filled with the following files after the first run,  
 you are fine and can simply run kcauto_custom for second time.
 
 <img width="870" height="256" alt="image" src="https://github.com/user-attachments/assets/0be41038-5a54-4f44-a7e8-60657589a91c" />
