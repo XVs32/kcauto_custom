@@ -77,10 +77,10 @@ _千里の行も一歩から。_
 
 ---
 
-#### 艦船ローテーション (Ship rotation：明石修理 / nozaki farm)
+#### 自動交代 (Ship rotation：明石修理 / 野埼給糧)
 
-ship rotation カードでは、明石修理 / nozaki farm を有効化できます  
-（これを使用するには 明石改 / nozaki 改 が必要です）
+自動交代では、明石修理 / 野埼給糧 機能を有効化できます  
+（これを使用するには 明石改 / 野崎改 が必要です）
 
 ![Ship rotation カード](assets/card_ship_rotation.png)
 ![Ship rotation ルール選択](assets/card_ship_rotation_rule.png)
@@ -89,7 +89,7 @@ ship rotation カードでは、明石修理 / nozaki farm を有効化できま
 
 ### 演習 (PVP)
 
-カードのスイッチで演習を有効にし、編集画面を開いて、演習用の艦これゲーム内編成記録を選択します（または `disable`）。
+演習モジュールを無効化するか、演習用の艦これゲーム内編成記録を選択します。
 
 ![PVP カード](assets/card_pvp.png)
 ![PVP 編成記録ダイアログ](assets/card_pvp_fleet_preset.png)
@@ -101,7 +101,7 @@ ship rotation カードでは、明石修理 / nozaki farm を有効化できま
 ![Scheduler カード](assets/card_scheduler.png)
 
 #### 終了時間 (End time)
-`kcauto_custom` を終了する時間。  
+`kcauto_custom` を終了する時間です。  
 （`kcauto_custom` を 7/24 動かし続けるのはやめましょう）
 
 ![Scheduler 終了時間](assets/card_scheduler_end_time.png)
@@ -119,7 +119,7 @@ ship rotation カードでは、明石修理 / nozaki farm を有効化できま
 
 ![任務ダイアログ：カテゴリタブと頻度の列](assets/card_quest_select.png)
 
-* ここで、`kcauto_custom` に実行させる任務を選択できます
+ここで、`kcauto_custom` に実行させる任務を選択できます
 
 ---
 
@@ -162,16 +162,3 @@ ship rotation カードでは、明石修理 / nozaki farm を有効化できま
 
 ***`kcauto_custom` が艦これから取得したすべてのキャッシュファイル***
 
-~~***Windows ゲーマーへ：***~~  
-~~Windows 環境において `kcauto_custom` が `chrome_driver` モードで正常に動作しないとの報告があります。~~  
-~~マウス操作に問題が発生する場合は、~~  
-~~`direct_control` モードへの切り替えを推奨します。~~  
-
-~~**手順：**~~  
-~~1. `kcauto_custom` を 1回実行~~  
-~~2. `kcauto_custom` を終了~~  
-~~3. `configs/config_cui.json` を開く~~  
-~~4. `"general.interaction_mode": "chrome_driver",` => `"general.interaction_mode": "direct_control",` に編集~~  
-~~5. 保存して閉じる~~  
-
-Windows のマウス問題は最新バージョンで修正済みです (2026/07/28)。
