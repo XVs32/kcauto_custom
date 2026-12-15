@@ -91,7 +91,6 @@ The format is:
 The preset will appear on the left of factory panel after you setup the above files.  
 Simply selecting it will apply the corresponding recipe. 
 
-<img width="359" height="145" alt="image" src="https://github.com/user-attachments/assets/99faad4d-c784-4d91-b96d-b6b53926da19" />
-<img width="360" height="149" alt="image" src="https://github.com/user-attachments/assets/8a6152f6-72fe-49cf-a123-2b68145a7d63" />
+![factory](assets/card_factory_recipe_overview.png)
 
 ***Example of applying recipe preset***
