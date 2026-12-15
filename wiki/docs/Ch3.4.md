@@ -84,10 +84,10 @@ user can assign secretary ship by ship type: choose one from the list (`DE`, `DD
 
 ---
 
-## Disable specifing secretary ship
+## Disable specifying secretary ship
 
 When secretary ship id is set to `0`,  
-kcauto_custom would not switch secretary ship before commiting for construction or development.  
+kcauto_custom would not switch secretary ship before committing for construction or development.  
 
 ![Secretary ship set to 0](assets/card_factory_secretary_disable.png)
 
