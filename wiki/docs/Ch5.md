@@ -249,6 +249,11 @@ Controls sortie and combat behavior.
 - **Default**: false
 - **Description**: Whether to allow configuration overrides during runtime.
 
+#### `combat.paused_after_fleetswitch`
+- **Type**: boolean
+- **Default**: false
+- **Description**: Whether kcauto should pause itself after a fleet switch.
+
 ### Expedition Settings (`expedition.*`)
 
 Controls expedition management and resource gathering.
@@ -361,9 +366,11 @@ Controls ship construction and equipment development.
 - **Description**: Resource recipe for ship construction [fuel, ammo, steel, bauxite].
 
 #### `factory.build_secretary`
-- **Type**: integer
+- **Type**: integer or string
+- **Valid Values**: the production ID of a ship, a ship type code (`"DE"`, `"DD"`, `"CL"`, `"CLT"`, `"CA"`, `"CAV"`, `"CVL"`, `"FBB"`, `"BB"`, `"BBV"`, `"CV"`, `"SS"`, `"SSV"`, `"AV"`, `"LHA"`, `"CVB"`, `"AR"`, `"AS"`, `"CT"`, `"AO"`), or `0`
 - **Default**: 1234
-- **Description**: Ship ID to use as secretary for ship construction.
+- **Description**: Secretary ship to use for ship construction.  
+`0` means kcauto does not switch the secretary ship. See [Ch3.4](../Ch3.4).
 
 #### `factory.develop_recipe`
 - **Type**: array of 4 integers
@@ -371,9 +378,10 @@ Controls ship construction and equipment development.
 - **Description**: Resource recipe for equipment development [fuel, ammo, steel, bauxite].
 
 #### `factory.develop_secretary`
-- **Type**: integer
+- **Type**: integer or string
+- **Valid Values**: same as `factory.build_secretary`
 - **Default**: 1234
-- **Description**: Ship ID to use as secretary for equipment development.
+- **Description**: Secretary ship to use for equipment development.
 
 ### Scheduler Settings (`scheduler.*`)
 
@@ -417,19 +425,20 @@ Controls automatic repair dock management.
 - **Default**: 2
 - **Description**: Number of repair dock slots to keep available for emergency repairs.
 
-### Ship Switcher Settings (`ship_switcher.*`)
+### Ship Rotation Settings (`ship_rotation.*`)
 
-Controls automatic ship switching and management.
+Controls ship rotation (akashi repair / nozaki farm, see [Ch2](../Ch2)).  
 
-#### `ship_switcher.enabled`
+
+#### `ship_rotation.enabled`
 - **Type**: boolean
 - **Default**: false
-- **Description**: Enables or disables automatic ship switching.
+- **Description**: Enables or disables ship rotation.  
 
-#### `ship_switcher.slots`
-- **Type**: object
-- **Default**: `{}`
-- **Description**: Configuration for ship switching rules per fleet slot.
+#### `ship_rotation.profile`
+- **Type**: string
+- **Default**: `"akashi_repair"`
+- **Description**: Name of the ship rotation profile(`configs/ship_rotation_profiles.json`) to use.  
 
 ### Event Reset Settings (`event_reset.*`)
 
@@ -521,6 +530,15 @@ Controls event map reset behavior for farming.
     "combat.node_night_battles": ["A:True"],
     "expedition.enabled": false,
     "pvp.enabled": false
+}
+```
+
+### Ship Rotation Configuration
+```json
+{
+    "combat.enabled": false,
+    "ship_rotation.enabled": true,
+    "ship_rotation.profile": "akashi_repair"
 }
 ```
 
