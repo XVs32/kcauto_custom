@@ -109,7 +109,9 @@ Click setting => Create backup file => Overwrite the `configs/noro6/noro6` templ
 After you setup `B-1-1` config,  
 you can use auto fleet from kcauto_cui
 
-<img width="543" height="351" alt="image" src="https://github.com/user-attachments/assets/0b1b5822-1ab8-46ee-95b6-3f829aaab646" />
+![auto combat fleet](assets/card_combat_auto_fleet.png)
+![auto combat fleet 1-1](assets/dashboard_combat_auto_fleet_1_1.png)
+
 
 　　　　***That's it, let's try it out!***
 
@@ -149,7 +151,8 @@ You do have to put `-bak` as suffix in the unuse config if you decide to start f
 After finishing all config you need,  
 you can use auto mode from kcauto_cui
 
-![image](https://user-images.githubusercontent.com/16824564/236405886-2115dcdd-35b7-4d0c-8e09-71c09bc51595.png)
+![image](assets/card_combat_mode_auto.png)
+![image](assets/dashboard_combat_mode_auto.png)
 
 ---
 
