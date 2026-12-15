@@ -27,11 +27,11 @@ You can setup the recipe and secretary ship for construction (`build`) and devel
 
 ## Setting the recipe
 
-Select `build recipe` (or `develop recipe`) and press `Enter`.
+Select `construction recipe` (or `develop recipe`) and press `Enter`.
 
 ![Recipe dialog](assets/card_factory_recipe.png)
 
-* `Arrow` keys: choose a resource (fuel / ammo / steel / bauxite), `Enter` to edit it, `Tab` for the next one
+* `Arrow` keys: choose a resource (fuel / ammo / steel / bauxite), `Enter` to edit it
 * While editing a number: `←` `→` change digit, `↑` `↓` scroll, `Enter` confirm, `Esc` undo
 * Then select `OK` to apply (`Esc` to cancel)
 
@@ -65,7 +65,7 @@ it is the production id of the ship.
 So the id of this samidare is ```1```  
 Now we could setup the secretary ship.   
 
-Select `build secretary` (or `develop secretary`) and press `Enter`,  
+Select `construction secretary` (or `develop secretary`) and press `Enter`,  
 then choose `Production ID…` at the bottom of the list and enter the id with the wheels.
 
 ![Secretary dialog](assets/card_factory_secretary.png)
