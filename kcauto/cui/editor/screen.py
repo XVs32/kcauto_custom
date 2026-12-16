@@ -396,9 +396,7 @@ class FieldRow(Widget, can_focus=True):
         label_w, value_w = N.row_columns(width, compact)
         label = field.label if field else self.key
         ignored = ignored_by_override(self.key, self.store.get(OVERRIDE_KEY))
-        forced = self.key == srp.ENABLED_KEY and srp.forced_off(
-            self.store.as_dict()
-        )
+        forced = srp.is_forced_off(self.store.as_dict(), self.key)
         ignored = ignored or forced
         dim = bool(field and field.advanced) or ignored
         adjustable = M.adjustable(field)
@@ -871,8 +869,7 @@ class EditorScreen(Screen):
                 issues,
                 changed=changed,
                 ignored=ignored_by_override(key, self.store.get(OVERRIDE_KEY)),
-                forced_off=key == srp.ENABLED_KEY
-                and srp.forced_off(self.store.as_dict()),
+                forced_off=srp.is_forced_off(self.store.as_dict(), key),
             )
             for i, line in enumerate(lines):
                 text.append(line.text, style=line.style or None)
