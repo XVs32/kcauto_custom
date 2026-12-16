@@ -1040,7 +1040,10 @@ class EditorScreen(Screen):
         done = partial(self._dialog_done, key)
         is_list = isinstance(value, list)
 
-        if kind in ("bool", "choice") or (kind == "choice_int" and _is_int(value)):
+        if kind == "bool" and isinstance(value, bool):
+            # switch: Enter / Space flips it right away, no second level (← → still flip it while editing)
+            self._commit(key, not value)
+        elif kind == "choice" or (kind == "choice_int" and _is_int(value)) or kind == "bool":
             # switch / enum / integer with few levels: no dialog. Enter starts editing (second level),
             # ← → change the value, Enter confirms, Esc restores, then back to the list (first level)
             self._begin_edit(row)
