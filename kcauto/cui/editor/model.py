@@ -590,6 +590,15 @@ def preset_single_value(token: str) -> Any:
     return int(token)
 
 
+SORTIE_MAP_KEY = "combat.sortie_map"
+SORTIE_PRESET_KEY = "combat.fleet_presets"
+
+
+def combat_fleet_options() -> list[tuple[str, str]]:
+    """Fleet preset choices asked after picking a fixed sortie map: auto first, then 1-15."""
+    return [("auto", "auto"), *((n, n) for n in PRESET_NUMBERS)]
+
+
 def has_duplicates(items: Sequence[Any]) -> bool:
     texts = [str(i) for i in items]
     return len(set(texts)) != len(texts)

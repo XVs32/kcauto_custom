@@ -1048,7 +1048,7 @@ class EditorScreen(Screen):
             spec = NumSpec(field.label, value, field.min, field.max)
             push(NumberDialog(field, field.label, [spec], as_list=False), done)
         elif kind == "map":
-            push(MapDialog(field, value, self._noro6_nodes()), done)
+            push(MapDialog(field, value, self._noro6_nodes()), self._map_done)
         elif (
             kind == "recipe"
             and is_list
@@ -1125,6 +1125,39 @@ class EditorScreen(Screen):
             help_text = field.help if field else t("Unknown key — edit as JSON.")
             want_object = bool(field and field.kind is Kind.OBJECT)
             push(JsonDialog(title, help_text, value, want_object=want_object), done)
+
+    # --- combat: sortie map decides the fleet preset ------------------------- #
+    def _map_done(self, result: Optional[Picked]) -> None:
+        if result is None:
+            return
+        old = self.store.get(M.SORTIE_MAP_KEY)
+        new = result.value
+        self._commit(M.SORTIE_MAP_KEY, new)
+        if new == old:
+            return
+        if new == "auto":
+            self._set_sortie_preset("auto")  # auto map -> auto fleet preset
+            return
+        field = SCHEMA[M.SORTIE_PRESET_KEY]
+        current = M.preset_wheel_current(field, self.store.get(M.SORTIE_PRESET_KEY))
+        self.app.push_screen(
+            ChoiceDialog(
+                t("Fleet preset"),
+                t("Which fleet preset should sortie {map} use?", map=new),
+                M.combat_fleet_options(),
+                current,
+            ),
+            self._sortie_preset_chosen,
+        )
+
+    def _sortie_preset_chosen(self, result: Optional[Picked]) -> None:
+        if result is not None:  # Esc keeps the current fleet preset
+            self._set_sortie_preset(result.value)
+
+    def _set_sortie_preset(self, token: str) -> None:
+        field = SCHEMA[M.SORTIE_PRESET_KEY]
+        like = self.store.get(M.SORTIE_PRESET_KEY)
+        self._commit(M.SORTIE_PRESET_KEY, M.preset_wheel_result(field, token, like))
 
     # --- expeditions: set fleets 2/3/4 at once ------------------------------ #
     def _open_bulk(self) -> None:
