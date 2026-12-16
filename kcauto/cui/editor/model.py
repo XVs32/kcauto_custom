@@ -609,6 +609,11 @@ def has_duplicates(items: Sequence[Any]) -> bool:
 # ---------------------------------------------------------------------- #
 # Only the top-level keys (quest IDs) of these two files are read; the first file that exists wins.
 QUEST_FILES = ("data/quests/quests.json", "template/data/quests/quests.json")
+# KC3 quest texts: {"228": {"code": "Bw5", "name": ..., "desc": ...}}; looked up by quest number, then by code.
+QUEST_TEXT_FILES = (
+    "data/quests/kc3_quests_en.json",
+    "template/data/quests/kc3_quests_en.json",
+)
 # Optional text fields of a quest entry that are shown as its description (the first one found wins).
 QUEST_DESC_KEYS = ("description", "desc", "name", "title", "comment", "text")
 
@@ -617,7 +622,8 @@ QUEST_DESC_KEYS = ("description", "desc", "name", "title", "comment", "text")
 class QuestInfo:
     id: str
     note: str = ""  # e.g. "#201 daily"
-    desc: str = ""  # human readable description, when quests.json carries one
+    desc: str = ""  # human readable description (kc3_quests_en.json first, then quests.json)
+    name: str = ""  # quest title, from kc3_quests_en.json
 
 
 def find_quest_file(root: Path | str = ".") -> Optional[Path]:
@@ -627,6 +633,32 @@ def find_quest_file(root: Path | str = ".") -> Optional[Path]:
         if path.is_file():
             return path
     return None
+
+
+def _load_quest_texts(root: Path | str) -> tuple[dict[str, dict], dict[str, dict]]:
+    """(by quest number, by code) from kc3_quests_en.json; empty when the file is missing or malformed."""
+    base = Path(root)
+    for rel in QUEST_TEXT_FILES:
+        path = base / rel
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}, {}
+        if not isinstance(data, dict):
+            return {}, {}
+        by_id = {str(k): v for k, v in data.items() if isinstance(v, dict)}
+        by_code = {
+            v["code"]: v for v in by_id.values() if isinstance(v.get("code"), str)
+        }
+        return by_id, by_code
+    return {}, {}
+
+
+def _text(body: Mapping[str, Any], key: str) -> str:
+    v = body.get(key)
+    return v.strip() if isinstance(v, str) else ""
 
 
 def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
@@ -640,10 +672,12 @@ def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
         return []
     if not isinstance(data, dict):
         return []
+    texts_by_id, texts_by_code = _load_quest_texts(root)
     out: list[QuestInfo] = []
     for qid, body in data.items():
         if not isinstance(qid, str) or not isinstance(body, dict):
             continue
+        text = texts_by_id.get(str(body.get("id"))) or texts_by_code.get(qid) or {}
         bits = []
         if isinstance(body.get("id"), int):
             bits.append(f"#{body['id']}")
@@ -654,7 +688,14 @@ def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
             if isinstance(body.get(key), str) and body[key].strip():
                 desc = body[key].strip()
                 break
-        out.append(QuestInfo(qid, " ".join(bits), desc))
+        out.append(
+            QuestInfo(
+                qid,
+                " ".join(bits),
+                _text(text, "desc") or desc,
+                _text(text, "name"),
+            )
+        )
     return out
 
 
