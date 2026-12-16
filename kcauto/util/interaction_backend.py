@@ -79,6 +79,18 @@ class InteractionDriver(ABC):
     def drag(self, start, start_pt, end, end_pt, pad): ...
 
     # -- shared helpers ----------------------------------------------------
+    def _overlay(self, region, pad, **kwargs):
+        """Draw the debug overlay (and save it when --debug_output is set)."""
+        import args.args_core as arg
+
+        debug = (
+            arg.args.parsed_args is not None
+            and arg.args.parsed_args.debug_output
+        )
+        self.owner._draw_debug_visualization(
+            self.corners(region, pad), debug, **kwargs
+        )
+
     @staticmethod
     def wheel_delta(direction):
         if direction is ScrollDirectionEnum.UP:

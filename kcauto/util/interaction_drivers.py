@@ -149,11 +149,6 @@ class ChromeHookDriver(InteractionDriver):
             )
             return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
 
-    def _overlay(self, region, pad, **kwargs):
-        self.owner._draw_debug_visualization(
-            self.corners(region, pad), _debug_output(), **kwargs
-        )
-
 
 # ---------------------------------------------------------------------------
 # Direct control: real mouse through pyautogui
@@ -330,6 +325,7 @@ class PoiDriver(InteractionDriver):
 
     def click(self, region, x, y, pad):
         self._require_game_space(region)
+        self._overlay(region, pad)
         client = self._client()
         client.hover(x, y)
         self.owner.sleep()
@@ -339,6 +335,7 @@ class PoiDriver(InteractionDriver):
 
     def scroll(self, region, x, y, pad, direction, amount):
         self._require_game_space(region)
+        self._overlay(region, pad, border_color=(0, 0, 255), action=ActionEnum.SCROLL)
         client = self._client()
         delta_y = self.wheel_delta(direction)
         client.hover(x, y)
