@@ -122,7 +122,10 @@ class ModuleList(Widget, can_focus=True):
     def action_move(self, delta: int) -> None:
         if self.at_parent:
             if delta > 0:
+                # leaving ".." downwards: go to the module after it (the first one), not back to the last one
+                self._index = 0  # forget where we came from, so the highlight never flashes there
                 self.at_parent = False
+                self.post_message(self.Selected(0))
                 self.refresh()
             return
         new = self._index + delta
@@ -138,7 +141,12 @@ class ModuleList(Widget, can_focus=True):
         self.post_message(self.Back() if self.at_parent else self.EnterForm())
 
     def action_right_form(self) -> None:
-        if not self.at_parent:
+        if self.at_parent:
+            self._index = 0  # forget where we came from
+            self.at_parent = False
+            self.post_message(self.Selected(0))  # the module after ".."
+            self.refresh()
+        else:
             self.post_message(self.EnterForm())
 
     def on_click(self, event: events.Click) -> None:
@@ -223,7 +231,8 @@ class ModuleTabs(Widget, can_focus=True):
 
     BINDINGS = [
         Binding("enter,space", "press", show=False),
-        Binding("up,pageup,home", "stay", show=False),
+        Binding("pageup,home", "stay", show=False),
+        Binding("up", "to_parent", show=False),
     ]
 
     class Step(Message):
@@ -251,6 +260,12 @@ class ModuleTabs(Widget, can_focus=True):
 
     def action_stay(self) -> None:
         pass
+
+    def action_to_parent(self) -> None:
+        """↑ on the switcher (already at the top): move onto the ".." entry (Enter leaves)."""
+        if not self.at_parent:
+            self.at_parent = True
+            self.refresh()
 
     def action_press(self) -> None:
         if self.at_parent:
@@ -728,7 +743,14 @@ class EditorScreen(Screen):
         if self.has_class("narrow"):
             self.action_module(direction)
         elif direction < 0:
-            self.query_one(ModuleList).focus()
+            modules = self.query_one(ModuleList)
+            if modules.has_focus:
+                # already at the far left: ← jumps onto the ".." row (Enter leaves)
+                if not modules.at_parent:
+                    modules.at_parent = True
+                    modules.refresh()
+            else:
+                modules.focus()
 
     # ------------------------------------------------------------------ #
     # row movement
@@ -736,6 +758,10 @@ class EditorScreen(Screen):
     def action_row(self, delta: int) -> None:
         if self._edit_row is not None:
             return  # second level: ↑ ↓ do not move, so you do not leave by accident
+        if delta > 0 and self.has_class("narrow"):
+            tabs = self.query_one(ModuleTabs)
+            if tabs.at_parent:
+                self._show_module(0)  # ↓ from "..": the module after it, not back to the last one
         rows = self._field_rows()
         if not rows:
             return
@@ -744,7 +770,9 @@ class EditorScreen(Screen):
             rows.index(focused) if focused in rows else (-1 if delta > 0 else len(rows))
         )
         if delta < 0 and current == 0 and self.has_class("narrow"):
-            self._select_parent()  # no ".." row in a narrow window: ↑ goes to the ".." tab
+            # narrow window: ↑ from the first field goes to the module selection bar (current module);
+            # one more ↑ there moves onto ".."
+            self.query_one(ModuleTabs).focus()
             return
         target = min(max(current + delta, 0), len(rows) - 1)
         rows[target].focus()
