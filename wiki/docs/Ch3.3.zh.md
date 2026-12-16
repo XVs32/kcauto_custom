@@ -48,4 +48,4 @@ _得魚忘筌，得意忘象。_
 完成所有必要的配置後，  
 你就可以在 `kcauto_cui` 中開啟自動演習模式了。
 
-<img width="489" height="260" alt="image" src="https://github.com/user-attachments/assets/6cbe212a-8668-4578-b0a6-e5317e328a37" />
+![PvP 卡片使用 auto 艦隊](assets/card_pvp_auto_fleet.png)

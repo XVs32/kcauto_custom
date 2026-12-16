@@ -109,7 +109,8 @@ _不勞，無獲_
 設定完 `B-1-1` 的配置後，  
 你就可以直接在 `kcauto_cui` 中開啟自動艦隊功能了。
 
-<img width="543" height="351" alt="image" src="https://github.com/user-attachments/assets/0b1b5822-1ab8-46ee-95b6-3f829aaab646" />
+![自動出擊艦隊](assets/card_combat_auto_fleet.png)
+![自動出擊艦隊 1-1](assets/dashboard_combat_auto_fleet_1_1.png)
 
 　　　　***沒錯，就是這麼簡單***
 
@@ -149,6 +150,7 @@ _不勞，無獲_
 完成所有需要的配置後，  
 你就可以在 `kcauto_cui` 中享用全自動模式啦！
 
-![image](https://user-images.githubusercontent.com/16824564/236405886-2115dcdd-35b7-4d0c-8e09-71c09bc51595.png)
+![image](assets/card_combat_mode_auto.png)
+![image](assets/dashboard_combat_mode_auto.png)
 
 ---

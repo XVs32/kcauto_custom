@@ -2,25 +2,67 @@ _千里の行も一歩から。_
 
 ---
 
-![Panel](https://github.com/XVs32/kcauto_custom/assets/16824564/0d582a36-60fb-4e18-b660-4b4c84a5cb18)
+## ダッシュボード (Dashboard)
 
-* 移動
-    * 矢印キー
-* 決定 / 選択
-    * Enter キー
-* 終了
-    * Esc キー
-* 一時停止
-    * スペースキー
+`kcauto_cui` を実行すると、ダッシュボードが表示されます：
+
+![ダッシュボード全体（広いターミナル：左にカード、右にログ）](assets/dashboard_overview_wide.png)
+***ダッシュボード全体***
+
+* 上部バー：kcauto の状態（停止 / 実行中 / 一時停止）と、kcauto プロセスの CPU・メモリ・稼働時間
+* カード：モジュールごとに 1 枚。現在の設定の概要が表示されます
+* ログ：kcauto の出力
+* 下部バー：現在使えるキー
+
+レイアウトはターミナルのサイズに合わせて変わります。幅が足りない場合、ログはカードの下に表示されます。
+
+| | |
+|---|---|
+| ![狭いターミナルのダッシュボード（ログ非表示 / ログ全画面）](assets/dashboard_overview_narrow.png) | ![狭いターミナルでのログ全画面表示](assets/log_overview_narrow.png) |
+***狭い画面でのダッシュボード***
+
+### 操作方法
+
+* 決定：`Enter` キー / マウス左クリック
+* キャンセル：`Esc` キー / マウス右クリック
+* 移動：`矢印キー`
+* 一時停止 / 再開：スペースキー (`Space`)
 
 ---
+
+### 出撃 (Combat)
+
+カード上で `Enter` を押す（またはクリックする）と、そのカードの編集画面が開きます。
+
+![ダッシュボード上の Combat カード](assets/card_combat.png)
+
+#### 手動出撃モード (Manual sortie mode)
+
+まず、sortie map で出撃する海域を選択します。  
+初心者ガイドでは `auto` モードは利用できませんのでご注意ください。
+
+![出撃海域ダイアログ](assets/card_combat_manual_sortie.png)
+
+次に、艦これゲーム内の編成記録を選択します  
+（現在の艦隊をそのまま使用する場合は `disable` を選択）。
+
+![編成記録ダイアログ](assets/card_combat_fleet_preset.png)
+
+---
+
 ### 遠征 (Expedition)
 
-![image](https://github.com/XVs32/kcauto_custom/assets/16824564/2846046b-4800-4e67-8a3b-eb8bea06a706)
+![ダッシュボード上の Expedition カード](assets/card_expedition.png)
 
+カードには、第 2 / 3 / 4 艦隊の遠征設定と、`auto assign`（自動編成）が有効かどうかが表示されます。
+
+まず、`auto assign` をオフにします。初心者ガイドでは自動編成機能は利用できません。
+
+![遠征編集画面：fleet preset を disable に設定](assets/card_expedition_set_fleets_assign_disable.png)
+
+次に、**fleets 2 / 3 / 4 at once**（第 2 / 3 / 4 艦隊を一括設定）を選択します。  
 遠征のプリセットは `.\data\expedition\expedition_preset.json` に配置されています。  
 必要に応じて遠征 ID を変更できます。
-
 ```
 {
                #2(長距離練習航海)        #3(警備任務)     #6(防空射撃演習)
@@ -31,59 +73,53 @@ _千里の行も一歩から。_
 }
 ```
 
-初心者ガイドでは自動編成機能は利用できません。ここでは `disable` を選択してください。  
-![image](https://github.com/XVs32/kcauto_custom/assets/16824564/d2e35af7-314a-4226-9a1b-ede83bd1926f)
+![遠征編集画面：「全艦隊」の行とそのダイアログ](assets/card_expedition_set_all_fleets.png)
 
 ---
-### 出撃 (Combat)
 
-![image](https://user-images.githubusercontent.com/16824564/236396966-32b58de4-0aaa-481e-a2fc-f31213592a8d.png)
+#### 自動交代 (Ship rotation：明石修理 / 野埼給糧)
 
-#### 手動出撃モード (Manual sortie mode)
-まず、矢印キーで海域マップを選択します。  
-![image](https://user-images.githubusercontent.com/16824564/236397921-9c79af0b-1edb-44b3-a0ee-8609d54b790a.png)  
-次に、艦これゲーム内の編成記録を選択します  
-（現在の艦隊をそのまま使用する場合は `disable` を選択）。  
-![image](https://user-images.githubusercontent.com/16824564/236398074-ffff1651-e646-4331-979f-ca4c4d9873bf.png)  
+自動交代では、明石修理 / 野埼給糧 機能を有効化できます  
+（これを使用するには 明石改 / 野崎改 が必要です）
 
-#### 明石修理 (Akashi repair)
-出撃メニューで `disable(akashi mode)` を選択した後、  
-明石修理を有効化できます。  
-（これを使用するには 明石改 が必要です）  
-![image](https://user-images.githubusercontent.com/16824564/236397397-689805f8-bfb5-4034-b5b1-14f11d9ce40c.png)
+![Ship rotation カード](assets/card_ship_rotation.png)
+![Ship rotation ルール選択](assets/card_ship_rotation_rule.png)
 
 ---
 
 ### 演習 (PVP)
-演習モジュールを無効化するか、演習用の艦これゲーム内編成記録を選択します。  
-![image](https://user-images.githubusercontent.com/16824564/236402275-ee8a1fc6-812c-4208-bbfa-f0f6629a035b.png)
+
+演習モジュールを無効化するか、演習用の艦これゲーム内編成記録を選択します。
+
+![PVP カード](assets/card_pvp.png)
+![PVP 編成記録ダイアログ](assets/card_pvp_fleet_preset.png)
 
 ---
 
 ### スケジューラー (Scheduler)
 
-![image](https://user-images.githubusercontent.com/16824564/236401065-96636c78-fcc9-476f-89bb-690e27a17657.png)
+![Scheduler カード](assets/card_scheduler.png)
 
 #### 終了時間 (End time)
-`kcauto_custom` を終了する時間（矢印キーで時間を選択）。  
+`kcauto_custom` を終了する時間です。  
 （`kcauto_custom` を 7/24 動かし続けるのはやめましょう）
 
-![image](https://user-images.githubusercontent.com/16824564/236399553-8897a4ec-7d5c-4977-a039-752925a18fe7.png)
+![Scheduler 終了時間](assets/card_scheduler_end_time.png)
 
 #### 出撃回数 (Sortie count)
-指定した出撃回数に達すると、`kcauto_custom` は出撃を停止します。  
-（矢印キーで出撃回数を選択）  
-![image](https://user-images.githubusercontent.com/16824564/236400038-03892b63-9cc9-4442-a490-2ce8ca0396c1.png)
+指定した出撃回数に達すると、`kcauto_custom` は出撃を停止します。
+
+![Scheduler 出撃回数](assets/card_scheduler_sortie_count.png)
 
 ---
 
-### 任務パネル (Quest panel)
+### 任務 (Quests)
 
-<img width="445" height="340" alt="image" src="https://github.com/user-attachments/assets/2fe76be4-ce87-40e1-a4a5-612383a8a72b" />
+![ダッシュボード上の Quest カード](assets/card_quest.png)
 
-ホームパネルで `?` キー（`Shift` + `/`）を押すと、  
-`kcauto_custom` に実行させる任務を選択できます。  
-もう一度 `?` を押すと任務パネルを閉じます。
+![任務ダイアログ：カテゴリタブと頻度の列](assets/card_quest_select.png)
+
+ここで、`kcauto_custom` に実行させる任務を選択できます
 
 ---
 
@@ -93,9 +129,13 @@ _千里の行も一歩から。_
 
 ![???](assets/569605507.png)
 
-ログパネルを選択し、設定ファイルを読み込みます。  
-![image](https://user-images.githubusercontent.com/16824564/236402505-1eade161-ca58-4ab4-80da-7f9d7ff4bbc1.png)  
-![image](https://user-images.githubusercontent.com/16824564/236402785-c0cd0858-cbad-41be-8c83-500a2e99003c.png)  
+ログパネルを選択し、設定ファイルを読み込みます。
+
+![ログパネルにフォーカス](assets/dashboard_focus_log.png)
+
+![kcauto 実行中のダッシュボード：ステータスバーとログ](assets/dashboard_startup.png)
+
+設定は `configs/config_cui.json` に保存されます。
 
 初回起動時には、このようなエラーが発生する場合があります：
 ```java
@@ -120,18 +160,5 @@ _千里の行も一歩から。_
 
 <img width="870" height="256" alt="image" src="https://github.com/user-attachments/assets/0be41038-5a54-4f44-a7e8-60657589a91c" />
 
-*`kcauto_custom` が艦これから取得したすべてのキャッシュファイル*
+***`kcauto_custom` が艦これから取得したすべてのキャッシュファイル***
 
-~~***Windows ゲーマーへ：***~~  
-~~Windows 環境において `kcauto_custom` が `chrome_driver` モードで正常に動作しないとの報告があります。~~  
-~~マウス操作に問題が発生する場合は、~~  
-~~`direct_control` モードへの切り替えを推奨します。~~  
-
-~~**手順：**~~  
-~~1. `kcauto_custom` を 1回実行~~  
-~~2. `kcauto_custom` を終了~~  
-~~3. `configs/config_cui.json` を開く~~  
-~~4. `"general.interaction_mode": "chrome_driver",` => `"general.interaction_mode": "direct_control",` に編集~~  
-~~5. 保存して閉じる~~  
-
-Windows のマウス問題は最新バージョンで修正済みです (2026/07/28)。  
