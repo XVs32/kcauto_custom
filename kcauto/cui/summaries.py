@@ -119,8 +119,8 @@ def _factory(v: Mapping[str, Any]) -> list[Line]:
         )
 
     return [
-        (f"build   {recipe('factory.build_recipe')}", ""),
-        (f"develop {recipe('factory.develop_recipe')}", ""),
+        (f"construction {recipe('factory.build_recipe')}", ""),
+        (f"development  {recipe('factory.develop_recipe')}", ""),
     ]
 
 

@@ -1473,7 +1473,7 @@ class QuestDialog(Dialog):
 
     def on_resize(self, event) -> None:
         Dialog.on_resize(self, event)
-        self.query_one(QuestBoard).set_max_visible(min(10, event.size.height - 19))
+        self.query_one(QuestBoard).set_max_visible(min(10, event.size.height - 22))
 
     def on_quest_board_changed(self, event: QuestBoard.Changed) -> None:
         event.stop()
@@ -1492,7 +1492,9 @@ class QuestDialog(Dialog):
         if qid is not None:
             info = self.info.get(qid)
             lines.append(qid, style="bold")
-            if info is not None and info.note:
+            if info is not None and info.name:
+                lines.append("  " + info.name, style=DIM)
+            elif info is not None and info.note:  # no quest text available: fall back to "#228 weekly"
                 lines.append("  " + info.note, style=DIM)
             if info is not None and info.desc:
                 lines.append("\n" + info.desc, style="#c8ccd4")
