@@ -27,8 +27,8 @@ GROUP_TITLES = {
     "ports": "Ports",
     "fleets": "Fleets",
     "resources": "Resources",
-    "build": "Build",
-    "develop": "Develop",
+    "build": "Construction",
+    "develop": "Development",
 }
 OTHER = (
     "other"  # last entry on the editor's left: unknown keys that are not in the schema
@@ -1212,8 +1212,8 @@ def expedition_bulk_options(plans: Sequence[tuple[str, list[list[Any]]]]) -> lis
 
 def expedition_auto_options() -> list[tuple[str, Any]]:
     return [
-        (t("yes"), AUTO_YES),
-        (t("no"), AUTO_NO),
+        (t("yes   (fleet preset mode = auto; active/passive/overnight/auto as keywords)"), AUTO_YES),
+        (t("no    (fleet preset mode = off; destinations as numbers)"), AUTO_NO),
     ]
 
 
