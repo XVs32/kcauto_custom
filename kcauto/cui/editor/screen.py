@@ -817,7 +817,7 @@ class EditorScreen(Screen):
             text.append(
                 t(
                     "Set the expedition destinations of fleets 2, 3 and 4 in one go "
-                    "(auto, overnight, a custom list, or clear)."
+                    "(a plan from the preset file, or clear)."
                 )
                 + "\n",
                 style="#9aa0a6",
@@ -1100,16 +1100,13 @@ class EditorScreen(Screen):
 
     # --- expeditions: set fleets 2/3/4 at once ------------------------------ #
     def _open_bulk(self) -> None:
-        values = self.store.as_dict()
-        self._exp_presets = M.load_expedition_presets(
-            self.project_root, M.expedition_auto_mode(values)
-        )
-        current = M.expedition_common(values, self._exp_presets)
+        self._exp_plans = M.load_expedition_presets(self.project_root)
+        current = M.expedition_common(self.store.as_dict(), self._exp_plans)
         self.app.push_screen(
             ChoiceDialog(
                 t("All fleets 2 / 3 / 4"),
-                t("Set the expedition destinations of all three fleets at once."),
-                M.expedition_bulk_options(self._exp_presets),
+                t("Pick an expedition plan for fleets 2, 3 and 4."),
+                M.expedition_bulk_options(self._exp_plans),
                 current,
             ),
             self._bulk_chosen,
@@ -1119,22 +1116,39 @@ class EditorScreen(Screen):
         if result is None:
             return
         choice = result.value
-        if choice == M.CUSTOM:
-            first = self.store.get(M.EXPEDITION_FLEET_KEYS[0])
-            same = all(self.store.get(k) == first for k in M.EXPEDITION_FLEET_KEYS)
-            items = first if same and isinstance(first, list) else []
-            field = SCHEMA[M.EXPEDITION_FLEET_KEYS[0]]
-            self.app.push_screen(ListDialog(field, items), self._bulk_custom)
-        elif choice == M.CLEAR:
+        if choice == M.CLEAR:
             self._apply_bulk([[], [], []])
-        else:
-            self._apply_bulk(
-                M.expedition_preset_items(choice, getattr(self, "_exp_presets", ()))
-            )
+            return
+        if M.expedition_needs_auto(choice):
+            # the "auto" keyword is only valid with fleet preset mode = auto
+            self._apply_plan(choice, True)
+            return
+        self._exp_choice = choice
+        auto_now = M.expedition_auto_mode(self.store.as_dict())
+        self.app.push_screen(
+            ChoiceDialog(
+                t("Fleet preset mode"),
+                t("Set Fleet preset mode to auto?"),
+                M.expedition_auto_options(),
+                M.AUTO_YES if auto_now else M.AUTO_NO,
+            ),
+            self._bulk_auto_chosen,
+        )
 
-    def _bulk_custom(self, result: Optional[Picked]) -> None:
-        if result is not None:
-            self._apply_bulk([list(result.value) for _ in M.EXPEDITION_FLEET_KEYS])
+    def _bulk_auto_chosen(self, result: Optional[Picked]) -> None:
+        if result is None:
+            return
+        self._apply_plan(self._exp_choice, result.value == M.AUTO_YES)
+
+    def _apply_plan(self, name: str, auto_mode: bool) -> None:
+        fleets = M.expedition_resolve(name, self._exp_plans, auto_mode)
+        if fleets is None:
+            self.app.notify(
+                t("This plan has no numbers for fleets 2/3/4."), timeout=3
+            )
+            return
+        self.store.set(M.EXPEDITION_FLEET_PRESET_KEY, "auto" if auto_mode else None)
+        self._apply_bulk(fleets)
 
     def _apply_bulk(self, fleets: list[list]) -> None:
         """fleets = one list per key of EXPEDITION_FLEET_KEYS (fleets 2, 3, 4)."""
