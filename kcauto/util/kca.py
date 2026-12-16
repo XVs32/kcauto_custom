@@ -1,9 +1,8 @@
 import cv2
+import re
 import numpy as np
 import os
 import glob
-from pyquery import PyQuery
-import PyChromeDevTools
 from datetime import datetime, timedelta
 from util.pyvisauto import Region, FindFailed, ImageMatch
 from random import randint, uniform
@@ -11,16 +10,18 @@ from time import sleep
 
 from quest.quest import Quest
 import api.api_core as api
+import api.api_listener as api_listener
 import args.args_core as arg
 import config.config_core as cfg
+import factory.factory_core as fty
 import ships.ships_core as shp
-from util.json_data import JsonData
 import stats.stats_core as sts
+from util.json_data import JsonData
 from constants import (
     GAME_W,
     GAME_H,
-    VISUAL_URL,
     API_URL,
+    POI_URL_POSTFIX,
     EXACT,
     DEFAULT,
     SLEEP_MODIFIER,
@@ -35,6 +36,8 @@ import util.coordinate_system as coordinate_system
 import util.click_tracker as clt
 from util.exceptions import ChromeCrashException
 from util.logger import Log
+from util.poi_client import PoiClientError
+from util.interaction_backend import InteractionBackend
 
 import asyncio
 from pyppeteer import connect
@@ -44,14 +47,7 @@ class Kca(object):
     """Primary kcauto utility class."""
 
     ASSETS_FOLDER = "assets"
-    visual_tab_id = None
-    visual_hook = None
-    api_hook = None
-    kc3_hook = None
-
-    # See https://github.com/XVs32/kcauto_custom/issues/239 for coord system info
     html = None
-    kc3_id = None
 
     screenshot_log = [None, None, None, None, None]
 
@@ -75,88 +71,47 @@ class Kca(object):
     def game_y(self):
         return coordinate_system.coor.game_y
 
+    # CDP / POI handles live in the active driver; these stay for callers that
+    # still read them off kca.
+    @property
+    def api_hook(self):
+        return getattr(self.interaction.driver, "api_hook", None)
+
+    @property
+    def poi_hook(self):
+        return getattr(self.interaction.driver, "poi_hook", None)
+
+    @property
+    def poi_client(self):
+        return getattr(self.interaction.driver, "poi_client", None)
+
     def __init__(self):
-        if self.kc3_id == None:
-            try:
-                data = JsonData.load_json("data|config|kc3_id.json")
-                self.kc3_id = data.get("id", "hkgmldnainaglpjngpajnnjfhpdjkohh")
-            except FileNotFoundError:
-                Log.log_warn("kc3_id.json not found, using default KC3 id.")
-                self.kc3_id = "hkgmldnainaglpjngpajnnjfhpdjkohh"
+        self.interaction = InteractionBackend(self)
         Log.log_debug_1("Kca module initialized.")
 
     def hook_chrome(self):
-        """Method that initializes the necessary hooks to Chrome using
-        PyChromeDevTools. The visual hook connects to the tab that actually
-        contains the Kancolle HTML5 canvas, while the api hook connects to the
-        tab that interacts with the Kancolle backend. The former is used for
-        detecting refreshes and when using the Chrome driver interaction mode,
-        while the latter is used for reading all API interactions.
+        """Connect the active interaction driver (Chrome CDP hooks for direct
+        control / Chrome driver, the loopback service for POI)."""
+        return self.interaction.connect()
 
-        Args:
-
-        Raises:
-            Exception: could not find Kancolle tabs in Chrome.
-        """
-        Log.log_msg("Hooking into Chrome.")
-        self.cdt_init(target="api")
-        self.cdt_init(target="visual")
-
-        visual_tab = None
-        visual_tab_id = None
-        api_tab = None
-        api_tab_id = None
-        for n, tab in enumerate(self.visual_hook.tabs):
-            if VISUAL_URL == tab["url"]:
-                visual_tab = n
-                visual_tab_id = tab["id"]
-                self.visual_tab_id = visual_tab_id
-            if API_URL in tab["url"]:
-                api_tab = n
-                api_tab_id = tab["id"]
-
-        if visual_tab_id is None or api_tab_id is None:
-            Log.log_error(
-                "No Kantai Collection tab found in Chrome. Shutting down kcauto."
-            )
-            raise Exception("No running Kantai Collection tab found in Chrome.")
-
-        self.visual_hook.connect_targetID(visual_tab_id)
-
-        Log.log_debug_1(f"Connected to visual tab ({visual_tab}:{visual_tab_id})")
-        self.visual_hook.Page.enable()
-
-        self.api_hook.connect_targetID(api_tab_id)
-        self.api_hook.Network.enable()
-        Log.log_debug_1(f"Connected to API tab ({api_tab}:{api_tab_id})")
-        Log.log_success("Connected to Chrome")
-
-        coordinate_system.coor.find_game_window_offset()
+    # Kept as an alias for older call sites.
+    hook_poi = hook_chrome
 
     def hook_health_check(self):
-        """Method that runs through the different events reported to the api
-        and visual hooks to ascertain whether or not the tab has crashed or
-        was refreshed.
+        """Ask the active driver whether its connection is still alive and
+        reconnect when it is stale.
 
         Raises:
             ChromeCrashException: Chrome tab crash was detected.
         """
-        api_events = self.api_hook.pop_messages()
-        visual_events = self.visual_hook.pop_messages()
-        for event in api_events:
-            if event["method"] == "Inspector.detached":
-                Log.log_warn("Chrome API hook is stale. Reconnecting.")
-                self.hook_chrome()
-                return
-        visual_events = self.visual_hook.pop_messages()
-        for event in visual_events:
-            if event["method"] == "Page.frameDetached":
-                Log.log_warn("Chrome visual hook is stale. Reconnecting.")
-                self.hook_chrome()
-                return
-            if event["method"] == "Inspector.targetCrashed":
-                Log.log_warn("Chrome crash detected.")
-                raise ChromeCrashException
+        driver = self.interaction.driver
+        try:
+            healthy = self.interaction.health_check()
+        except (OSError, PoiClientError):
+            healthy = False
+        if not healthy:
+            Log.log_warn(f"{driver.name} hook is stale. Reconnecting.")
+            self.hook_chrome()
 
     def find_kancolle(self):
         """Method that finds the Kancolle game on-screen and determine the UI
@@ -165,19 +120,24 @@ class Kca(object):
         it will first look for the last found UI. Generates or modifies
         pre-defined regions accordingly.
 
+        Where the game origin lives (desktop offset, browser viewport, or the
+        POI frame) is decided by the interaction driver, not here.
+
         Raises:
             FindFailed: could not find the game on-screen.
         """
         Log.log_msg("Finding kancolle.")
         ref_r = None
         attempt = 0
-        whole_screen_region = Region()
+        whole_screen_region = self.interaction.full_region()
 
         # look for last-seen UI, if set
         if self.last_ui:
             try:
                 ref_r = self.find(
-                    whole_screen_region, f"global|kc_ref_point_{self.last_ui}.png", EXACT
+                    whole_screen_region,
+                    f"global|kc_ref_point_{self.last_ui}.png",
+                    EXACT,
                 )
             except FindFailed:
                 self.last_ui = None
@@ -186,21 +146,27 @@ class Kca(object):
         # if last-seen UI was not found, or if kcauto is in first start
         while not ref_r:
             try:
-                ref_r = self.find(whole_screen_region, "global|kc_ref_point_1.png", EXACT)
+                ref_r = self.find(
+                    whole_screen_region, "global|kc_ref_point_1.png", EXACT
+                )
                 self.last_ui = 1
                 Log.log_debug_1("Using UI 1 or 2")
                 break
             except FindFailed:
                 Log.log_debug_1("Not using UI 1 or 2")
             try:
-                ref_r = self.find(whole_screen_region, "global|kc_ref_point_2.png", EXACT)
+                ref_r = self.find(
+                    whole_screen_region, "global|kc_ref_point_2.png", EXACT
+                )
                 self.last_ui = 2
                 Log.log_debug_1("Using UI 3")
                 break
             except FindFailed:
                 Log.log_debug_1("Not using UI 3")
             try:
-                ref_r = self.find(whole_screen_region, "global|kc_ref_point_3.png", EXACT)
+                ref_r = self.find(
+                    whole_screen_region, "global|kc_ref_point_3.png", EXACT
+                )
                 self.last_ui = 3
                 Log.log_debug_1("Using UI 4 or 5")
                 break
@@ -212,33 +178,31 @@ class Kca(object):
                 Log.log_error("Could not find Kancolle reference point.")
                 raise FindFailed()
 
-        new_game_x = ref_r.x + coordinate_system.coor.KC_REF_OFFSET[0]
-        new_game_y = ref_r.y + coordinate_system.coor.KC_REF_OFFSET[1]
+        new_game_x, new_game_y = self.interaction.resolve_game_origin(ref_r)
         Log.log_debug_1(f"Game X:{new_game_x}, Y:{new_game_y}")
 
-        # define click callback as needed
+        # click tracking is attached to the single backend entry
         if not arg.args.parsed_args.no_click_track:
-            ImageMatch.click_callback = clt.click_tracker.track_click
+            self.interaction.click_callback = clt.click_tracker.track_click
 
-        # define click and hover method overrides as needed
-        if cfg.config.general.interaction_mode is InteractionModeEnum.CHROME_DRIVER:
-            ImageMatch.override_click_method = self._override_click_method
-            ImageMatch.override_hover_method = self._override_hover_method
-            ImageMatch.override_scroll_method = self._override_scroll_method
-
-        if new_game_x != coordinate_system.coor.game_x or new_game_y != coordinate_system.coor.game_y:
-            if not coordinate_system.coor.game_x or coordinate_system.coor.game_y:
+        if (
+            new_game_x != coordinate_system.coor.game_x
+            or new_game_y != coordinate_system.coor.game_y
+        ):
+            if (
+                coordinate_system.coor.game_x is None
+                or coordinate_system.coor.game_y is None
+            ):
                 Log.log_success("Game found. Initializing regions.")
             else:
-                Log.log_msg("Game has moved. Shifting regions.")
+                Log.log_msg("Game has moved.")
             coordinate_system.coor.game_x = new_game_x
             coordinate_system.coor.game_y = new_game_y
             coordinate_system.coor._update_regions()
 
-        coordinate_system.coor.find_game_window_offset()
+        self.interaction.on_game_located()
 
         return True
-
 
     def start_kancolle(self):
         """Method that attempts to start Kancolle from the game's splash
@@ -273,7 +237,6 @@ class Kca(object):
 
         return True
 
-
     def find_expedition_flag(self):
         flag = True
 
@@ -288,7 +251,6 @@ class Kca(object):
 
         return flag
 
-
     def _create_asset_path(self, asset):
         """Helper method for generating the proper OS-safe path to an asset.
 
@@ -302,8 +264,6 @@ class Kca(object):
         """
         asset_split = asset.split("|")
         return os.path.join(self.ASSETS_FOLDER, *asset_split)
-
-
 
     def find(self, region, asset, similarity=DEFAULT, cached=False):
         """Wrapper method for finding an asset on-screen.
@@ -410,10 +370,7 @@ class Kca(object):
         self.sleep()
 
         r = coordinate_system.coor.get_region(region)
-        if cfg.config.general.interaction_mode is InteractionModeEnum.DIRECT_CONTROL:
-            r.hover()
-        elif cfg.config.general.interaction_mode is InteractionModeEnum.CHROME_DRIVER:
-            self._chrome_driver_hover_method(r)
+        self.interaction.hover(r)
 
         self.sleep()
 
@@ -433,30 +390,7 @@ class Kca(object):
         self.sleep()
 
         r = coordinate_system.coor.get_region(region)
-        if cfg.config.general.interaction_mode is InteractionModeEnum.DIRECT_CONTROL:
-            corners = [
-                r.x + pad[0],
-                r.y + pad[1],
-                r.x + r.w + pad[2],
-                r.y + r.h + pad[3],
-            ]
-            if arg.args.parsed_args.debug_output:
-                # Visit corners first
-                r.hover(corners[0], corners[1])
-                self.sleep(0.1)
-                r.hover(corners[2], corners[1])
-                self.sleep(0.1)
-                r.hover(corners[0], corners[3])
-                self.sleep(0.1)
-                r.hover(corners[2], corners[3])
-                self.sleep(0.1)
-
-                # Draw debug with corners
-            self._draw_debug_visualization(corners, arg.args.parsed_args.debug_output)
-
-            r.click(pad=pad)
-        elif cfg.config.general.interaction_mode is InteractionModeEnum.CHROME_DRIVER:
-            self._chrome_driver_click_method(r, pad)
+        self.interaction.click(r, pad)
 
         self.sleep()
 
@@ -480,35 +414,7 @@ class Kca(object):
         self.sleep()
 
         r = coordinate_system.coor.get_region(region)
-        if cfg.config.general.interaction_mode is InteractionModeEnum.DIRECT_CONTROL:
-            corners = [
-                r.x + pad[0],
-                r.y + pad[1],
-                r.x + r.w + pad[2],
-                r.y + r.h + pad[3],
-            ]
-            if arg.args.parsed_args.debug_output:
-                # Visit corners first
-                r.hover(corners[0], corners[1])
-                self.sleep(0.1)
-                r.hover(corners[2], corners[1])
-                self.sleep(0.1)
-                r.hover(corners[0], corners[3])
-                self.sleep(0.1)
-                r.hover(corners[2], corners[3])
-                self.sleep(0.1)
-
-                # Draw debug with corners
-            self._draw_debug_visualization(
-                corners,
-                arg.args.parsed_args.debug_output,
-                border_color=(0, 0, 255),
-                action=ActionEnum.SCROLL,
-            )
-
-            r.scroll(pad=pad, direction=direction, amount=amount)
-        elif cfg.config.general.interaction_mode is InteractionModeEnum.CHROME_DRIVER:
-            self._chrome_driver_scroll_method(r, pad, direction, amount)
+        self.interaction.scroll(r, pad, direction, amount)
 
         self.sleep()
 
@@ -576,13 +482,7 @@ class Kca(object):
 
         r_a = coordinate_system.coor.get_region(start_region)
         r_b = coordinate_system.coor.get_region(end_region)
-        if cfg.config.general.interaction_mode is InteractionModeEnum.DIRECT_CONTROL:
-            r_a.hover()
-            self.sleep()
-            r_b.drag(pad=pad)
-
-        elif cfg.config.general.interaction_mode is InteractionModeEnum.CHROME_DRIVER:
-            self._chrome_driver_drag_method(r_a, pad, r_b, pad)
+        self.interaction.drag(r_a, r_b, pad)
 
         self.sleep()
 
@@ -602,24 +502,19 @@ class Kca(object):
             corners (list, optional): List of corner points visited
         """
 
-        if coordinate_system.coor.game_x is None or coordinate_system.coor.game_y is None:
+        if (
+            coordinate_system.coor.game_x is None
+            or coordinate_system.coor.game_y is None
+        ):
             return
-        screen = Region(coordinate_system.coor.game_x, coordinate_system.coor.game_y, GAME_W, GAME_H)
+        screen = Region(0, 0, GAME_W, GAME_H)
         screen = screen.capture()
         screen = cv2.cvtColor(np.array(screen), cv2.COLOR_RGB2BGR)
 
-        src = Region()
-        src.x = corners[0]
-        src.y = corners[1]
-        src.w = corners[2] - corners[0]
-        src.h = corners[3] - corners[1]
-
-        dst = coordinate_system.coor.convert(src, coordinate_system.coor.WHOLE_TO_GAME)
-
         cv2.rectangle(
             screen,
-            (int(dst.x), int(dst.y)),  # Top-left point
-            (int(dst.x + dst.w), int(dst.y + dst.h)),  # Bottom-right point
+            (int(corners[0]), int(corners[1])),
+            (int(corners[2]), int(corners[3])),
             border_color,
             2,
         )
@@ -747,421 +642,430 @@ class Kca(object):
         display_text = " and".join(display_text.rsplit(",", 1))
         return display_text
 
-    def _override_hover_method(self, r, x, y):
-        """Hover method override used when using Chrome Driver interaction
-        mode.
-        Args:
-            r (Region, Match): Region/Match region to click
-            x (int): x-coordinate of click generated by pyvisauto
-            y (int): y-coordinate of click generated by pyvisauto
-        """
-        self._chrome_driver_hover_method(r)
-
-    def _override_click_method(self, r, x, y, pad):
-        """Click method override used when using Chrome Driver interaction
-        mode.
-
-        Args:
-            r (Region, Match): Region/Match region to click
-            x (int): x-coordinate of click generated by pyvisauto
-            y (int): y-coordinate of click generated by pyvisauto
-            pad (tuple): padding parameter used to modify click coordinate
-        """
-        self._chrome_driver_click_method(r, pad)
-
-    def _override_scroll_method(self, r, x, y, pad, direction, amount):
-        """Scroll method override used when using Chrome Driver interaction
-        mode.
-
-        Args:
-            r (Region, Match): Region/Match region to scroll
-            x (int): x-coordinate of scroll generated by pyvisauto
-            y (int): y-coordinate of scroll generated by pyvisauto
-            pad (tuple): padding parameter used to modify scroll coordinate
-            direction (ScrollDirectionEnum): Scroll direction.
-            amount (int): Number of scroll steps to perform.
-        """
-        self._chrome_driver_scroll_method(r, pad, direction, amount)
-
-    def _chrome_driver_click_method(self, r, pad):
-        """Click method used in Chrome Driver interaction mode.
-
-        Args:
-            r (Region, Match): Region/Match region to click
-            pad (tuple): padding parameter used to modify click coordinate
-        """
-
-        offset_x = randint(pad[0], r.w + pad[2])
-        offset_y = randint(pad[1], r.h + pad[3])
-
-        dst = Region()
-        dst = coordinate_system.coor.convert(r, coordinate_system.coor.WHOLE_TO_VIEWPORT) 
-
-        # Draw debug visualization
-
-        corners = [
-            r.x + pad[0],  # Top-left corner
-            r.y + pad[1],
-            r.x + r.w + pad[2],
-            r.y + r.h + pad[3],
-        ]
-
-        self._draw_debug_visualization(corners, arg.args.parsed_args.debug_output)
-
-        # self.visual_hook.Input.synthesizeTapGesture(x= x + offset_x , y=y + offset_y)
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mouseMoved", x=dst.x + offset_x, y=dst.y + offset_y
-        )
-        self.sleep()
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mousePressed",
-            x=dst.x + offset_x,
-            y=dst.y + offset_y,
-            clickCount=1,
-            button="left",
-        )
-        self.sleep(0.1, 0.2)
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mouseReleased",
-            x=dst.x + offset_x,
-            y=dst.y + offset_y,
-            clickCount=1,
-            button="left",
-        )
-        self.sleep()
-
-    def _chrome_driver_scroll_method(self, r, pad, direction, amount=1):
-        """Scroll method used in Chrome Driver interaction mode.
-
-        Args:
-            r (Region, Match): Region/Match region to scroll
-            pad (tuple): padding parameter used to modify scroll coordinate
-            direction (ScrollDirectionEnum): Scroll direction.
-            amount (int, optional): Number of scroll steps to perform.
-        """
-
-        offset_x = randint(pad[0], r.w + pad[2])
-        offset_y = randint(pad[1], r.h + pad[3])
-
-        dst = Region()
-        dst = coordinate_system.coor.convert(r, coordinate_system.coor.WHOLE_TO_VIEWPORT) 
-
-        # Draw debug visualization
-
-        corners = [
-            r.x + pad[0],  # Top-left corner
-            r.y + pad[1],
-            r.x + r.w + pad[2],
-            r.y + r.h + pad[3],
-        ]
-
-        self._draw_debug_visualization(
-            corners,
-            arg.args.parsed_args.debug_output,
-            border_color=(0, 0, 255),
-            action=ActionEnum.SCROLL,
-        )
-
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mouseMoved", x=dst.x + offset_x, y=dst.y + offset_y
-        )
-        self.sleep()
-
-        if amount < 1:
-            raise ValueError(f"Unsupported scroll amount: {amount}")
-
-        if direction is ScrollDirectionEnum.UP:
-            delta_y = -120
-        elif direction is ScrollDirectionEnum.DOWN:
-            delta_y = 120
-        else:
-            raise ValueError(f"Unsupported scroll direction: {direction}")
-
-        for _ in range(amount):
-            self.visual_hook.Input.dispatchMouseEvent(
-                type="mouseWheel",
-                x=dst.x + offset_x,
-                y=dst.y + offset_y,
-                deltaX=0,
-                deltaY=delta_y,
-            )
-            self.sleep()
-
-    def _chrome_driver_drag_method(self, r_a, pad_a, r_b, pad_b):
-        """Click method used in Chrome Driver interaction mode.
-
-        Args:
-            r (Region, Match): Region/Match region to click
-            pad (tuple): padding parameter used to modify click coordinate
-        """
-
-        dst_a = Region()
-        dst_a = coordinate_system.coor.convert(r_a, coordinate_system.coor.WHOLE_TO_VIEWPORT) 
-
-        offset_x = randint(-pad_a[3], r_a.w + pad_a[1])
-        offset_y = randint(-pad_a[0], r_a.h + pad_a[2])
-
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mouseMoved", x=dst_a.x + offset_x, y=dst_a.y + offset_y
-        )
-        self.sleep()
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mousePressed",
-            x=dst_a.x + offset_x,
-            y=dst_a.y + offset_y,
-            clickCount=1,
-            button="left",
-        )
-        self.sleep()
-
-        dst_b = Region()
-        dst_b = coordinate_system.coor.convert(r_b, coordinate_system.coor.WHOLE_TO_VIEWPORT) 
-
-        offset_x = randint(-pad_b[3], r_b.w + pad_b[1])
-        offset_y = randint(-pad_b[0], r_b.h + pad_b[2])
-
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mouseMoved", x=dst_b.x + offset_x, y=dst_b.y + offset_y
-        )
-        self.sleep()
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mouseReleased",
-            x=dst_b.x + offset_x,
-            y=dst_b.y + offset_y,
-            clickCount=1,
-            button="left",
-        )
-        self.sleep()
-
-    def _chrome_driver_hover_method(self, r):
-        """hover method used in Chrome Driver interaction mode.
-
-        Args:
-            r (Region, Match): Region/Match region to hover
-        """
-
-        dst = Region()
-        dst = coordinate_system.coor.convert(r, coordinate_system.coor.WHOLE_TO_VIEWPORT) 
-
-        offset_x = randint(0, r.w)
-        offset_y = randint(0, r.h)
-
-        self.visual_hook.Input.dispatchMouseEvent(
-            type="mouseMoved", x=dst.x + offset_x, y=dst.y + offset_y
-        )
-
-    def cdt_init(self, host="localhost", target="visual"):
-        """method to hook this python program to chrome browser, cdt stands for ChromeDevTools
-
-        Args:
-            host (str, optional): Chrome dev protocol server address. Defaults
-                to "localhost".
-            port (int, optional): Chrome dev protocol server port. Defaults to
-                9222.
-            api (bool): api hook or not(default True)
-        """
-
-        port = cfg.config.general.chrome_dev_port
-        chrome = PyChromeDevTools.ChromeInterface(host="localhost", port=port)
-        if target == "api":
-            self.api_hook = PyChromeDevTools.ChromeInterface(host=host, port=port)
-        elif target == "visual":
-            self.visual_hook = PyChromeDevTools.ChromeInterface(host=host, port=port)
-            coordinate_system.coor.visual_hook = self.visual_hook
-        elif target == "kc3":
-            self.kc3_hook = PyChromeDevTools.ChromeInterface(host=host, port=port)
-        else:
-            raise ValueError("Hook target must be either api, visual or kc3.")
-
-        return
-
-    async def get_html(self, url):
-
-        port = cfg.config.general.chrome_dev_port
-        # Connect to the Chrome browser
-        browser = await connect(browserURL="http://localhost:" + str(port))
-
-        # Create a new background tab
-        page = await browser.newPage()
-
-        # Navigate the background tab to a desired URL
-        await page.goto(url)
-
-        # Retrieve the HTML content
-        self.html = await page.content()
-        # Log.log_debug(f"kca.html: {self.html}")
-
-        # Close the background tab
-        await page.close()
-
-        # Close the connection to the browser
-        await browser.disconnect()
-
-    def reload_kc3_strategy_page(self, subpage=""):
-        """method to open/refresh the kc3 strategy page in chrome
-
-        Args:
-            subpage (string): The name of sub page to open. (ex. flowchart)
-        """
-        try:
-            asyncio.get_event_loop().run_until_complete(
-                self.get_html(
-                    f"chrome-extension://{self.kc3_id}/pages/strategy/strategy.html{subpage}"
-                )
-            )
-            # Wait for quest panel finish closing
-            coordinate_system.coor.find_kancolle()
-        except Exception as e:
-            Log.log_warn(f"KC3 strategy page unavailable: {e}")
-            self.html = None
-
-        return
-
-    def get_quest_dom(self):
-        """method to get the raw quest info form KC3.
-
-        Return:
-            raw html text of KC3 quest page
-        """
-
-        import quest.quest_core as qst
-
-        if qst.quest.is_quest_dom_cache_dirty == False:
-            return qst.quest._quest_dom_cache
-
-        self.reload_kc3_strategy_page(subpage="#flowchart")
-
-        if self.html is None:
-            Log.log_warn(
-                "KC3 unavailable; quest DOM cache not updated, falling back to config defaults."
-            )
-            return None
-
-        dom = PyQuery(self.html, parser="html")
-
-        qst.quest._quest_dom_cache = dom("ul#questBox_rootFlow.questTree")
-        # Log.log_debug(f"kac.quest_tree_dom:{quest_tree_dom}")
-        qst.quest.is_quest_dom_cache_dirty = False
-
-        return qst.quest._quest_dom_cache
-
     def get_quest_count(self, target_quest: Quest) -> dict[MapEnum, int] | None:
         """method to get the remaining action needed for the specified quest.
             For example, the remaining sorties needed for quest Bm3 could be {1-4:1, 3-5:0}
+
+        Supported poi quest_goal key shapes (see poi assets/data/quest_goal/*.cson):
+            - "battle_boss_win_rank_s@12"  : map id in key suffix (fuzzy quests, e.g. 280)
+            - "battle_boss_win_rank_s"     : map id only in goal `maparea: [61]` (e.g. 256, 265)
+            - "mission_success@3"          : expedition in key suffix / description
+            - "mission_success"            : expedition names in goal `mission: [...]` (e.g. 424,
+                                             where description is only the generic "遠征")
 
         Args:
             target_quest (Quest): The quest to check, in the form of Quest object.
 
         Return:
             dict with key of quest name, and value of remaining actions needed.
-            return None if quest is not combat type, KC3 is unavailable, or quest count cannot be read.
+            return None if quest is not combat type, poi is unavailable, or quest count cannot be read.
         """
+        tag = f"[quest_count {target_quest.name}/{target_quest.quest_id}]"
 
-        target_quest_name = target_quest.name
+        poi_quest_stats = self.get_poi_quest_stats()
 
-        quest_tree_dom = self.get_quest_dom()
-
-        if quest_tree_dom is None:
+        if not poi_quest_stats:
             Log.log_warn(
-                f"KC3 unavailable; cannot get quest count for {target_quest_name}, using config defaults."
+                f"poi API data unavailable; cannot get quest count for {target_quest.name}."
+            )
+            return None
+        if poi_quest_stats.get("error"):
+            Log.log_warn(
+                f"poi quest stats error; cannot get quest count for "
+                f"{target_quest.name}: {poi_quest_stats.get('error')}"
+            )
+            self._dump_poi_quest_stats_for_debug(poi_quest_stats, target_quest)
+            return None
+
+        quest_id = str(target_quest.quest_id)
+        records = poi_quest_stats.get("records", {})
+        Log.log_debug_1(
+            f"{tag} poi top-level keys={list(poi_quest_stats.keys())}, "
+            f"tracked record ids={sorted(records.keys(), key=str)}"
+        )
+
+        if quest_id not in records:
+            Log.log_debug_1(
+                f"Quest {quest_id} ({target_quest.name}) is not currently tracked."
+            )
+            self._dump_poi_quest_stats_for_debug(poi_quest_stats, target_quest)
+            return None
+
+        quest_record = records[quest_id]
+        # questGoals holds the static quest definition (same keys as records);
+        # used as a fallback source of `description` / `maparea` / `mission` / `required`.
+        quest_goal = (poi_quest_stats.get("questGoals") or {}).get(quest_id) or {}
+        Log.log_debug_2(f"{tag} raw record={quest_record}")
+        Log.log_debug_2(f"{tag} raw questGoal={quest_goal}")
+        action = {}
+
+        def get_remaining(obj, goal_obj):
+            if not isinstance(obj, dict):
+                return 0
+            required = obj.get("required")
+            if required is None and isinstance(goal_obj, dict):
+                required = goal_obj.get("required")
+            return max(0, (required or 0) - obj.get("count", 0))
+
+        def as_list(x):
+            if x is None:
+                return []
+            return list(x) if isinstance(x, (list, tuple)) else [x]
+
+        for key, val in quest_record.items():
+            if key == "id" or not isinstance(
+                val, dict
+            ):  # skip non-quest-requirements keys
+                Log.log_debug_2(f"{tag} skip non-requirement key={key!r}")
+                continue
+
+            goal_val = quest_goal.get(key)
+            goal_val = goal_val if isinstance(goal_val, dict) else {}
+
+            remaining = get_remaining(val, goal_val)
+            Log.log_debug_1(
+                f"{tag} key={key!r} count={val.get('count')} "
+                f"required={val.get('required', goal_val.get('required'))} "
+                f"remaining={remaining}"
+            )
+            if remaining <= 0:
+                continue
+
+            # "battle_boss_win_rank_s@12" -> "12" ; "mission_success@警備任務" -> "警備任務"
+            key_suffix = key.split("@", 1)[1] if "@" in key else None
+
+            # description: records (old format) -> questGoals (new format) -> None
+            desc = val.get("description") or goal_val.get("description")
+            # maparea / mission only exist in the goal definition (or newer records)
+            maparea = as_list(val.get("maparea") or goal_val.get("maparea"))
+            mission = as_list(val.get("mission") or goal_val.get("mission"))
+            Log.log_debug_2(
+                f"{tag} key={key!r} suffix={key_suffix!r} desc={desc!r} "
+                f"maparea={maparea} mission={mission}"
+            )
+
+            if target_quest.category.is_expedition():
+                import expedition.expedition_core as exp
+
+                # Try, in order: description (old format: "3"/"A1"), key suffix,
+                # then every name in goal `mission`. New-format description may be a
+                # generic word such as "遠征", so a failed lookup must not stop us.
+                candidates = [c for c in [desc, key_suffix, *mission] if c]
+                resolved = False
+                for cand in candidates:
+                    map_enum = exp.expedition.get_exp_enum_from_name(str(cand))
+                    if map_enum:
+                        action[map_enum] = action.get(map_enum, 0) + remaining
+                        Log.log_debug_1(
+                            f"{tag} key={key!r}: expedition {cand!r} -> "
+                            f"{map_enum} remaining={remaining}"
+                        )
+                        resolved = True
+                        break
+                    Log.log_debug_2(f"{tag} expedition candidate {cand!r} not recognised")
+                if not resolved:
+                    Log.log_debug_1(
+                        f"{tag} key={key!r}: no expedition resolved from {candidates}"
+                    )
+
+            elif target_quest.category.is_factory():
+                if target_quest.is_factroy_development_quest():
+                    action[fty.factory.DEVELOPMENT] = remaining
+                elif target_quest.is_factroy_construction_quest():
+                    action[fty.factory.CONSTRUCTION] = remaining
+                else:
+                    Log.log_debug_1(f"{tag} key={key!r}: unknown factory quest type")
+                    continue
+
+            elif key.split("@", 1)[0].startswith("practice_"):
+                # pvp quests have no map; nothing to resolve here.
+                Log.log_debug_1(
+                    f"{tag} key={key!r}: practice requirement, remaining={remaining} "
+                    f"(no map to resolve)"
+                )
+                continue
+
+            else:
+                # sortie: map id comes from the key suffix ("12", "16", "722", "5-4"),
+                # then the description ("1-2 S"), then goal `maparea` ([61] -> "61").
+                map_suffix = (
+                    key_suffix if key_suffix and re.fullmatch(r"[\d-]+", key_suffix) else None
+                )
+                # description like "1-2 S" -> "1-2" (only if it looks like a map)
+                desc_map = desc.split(" ")[0] if desc and "-" in desc else None
+
+                # poi quirk: quest 893 uses key "@62" for 7-1 (description "7-1 S").
+                # If a description is available and disagrees with the key, trust it.
+                if map_suffix and (
+                    not desc_map
+                    or desc_map.replace("-", "") == map_suffix.replace("-", "")
+                ):
+                    raw_nums = [map_suffix]
+                    source = "key suffix"
+                elif desc_map or map_suffix:
+                    raw_nums = [desc_map or map_suffix]
+                    source = "description" if desc_map else "key suffix"
+                else:
+                    raw_nums = [str(m) for m in maparea]
+                    source = "maparea"
+                    # A single key with several maparea entries (e.g. quests 226/229/241:
+                    # maparea [21..25], required 5) is an ANY-OF requirement: the count is
+                    # shared across all listed maps. Picking one is a policy decision, so
+                    # return nothing and let the caller's fallback (recommended_map) choose.
+                    if len(raw_nums) > 1:
+                        Log.log_debug_1(
+                            f"{tag} key={key!r}: any-of maparea {raw_nums}, "
+                            f"remaining={remaining}; leaving map choice to caller fallback"
+                        )
+                        continue
+
+                if not raw_nums and key.split("@", 1)[0] in (
+                    "battle", "battle_win", "battle_rank_s", "battle_boss", "battle_boss_win", "sally"
+                ):
+                    # e.g. quests 201/210/214/216: "sortie N times" on any map.
+                    Log.log_debug_1(
+                        f"{tag} key={key!r}: any-map battle requirement, "
+                        f"remaining={remaining}; no specific map to return"
+                    )
+                    continue
+
+                if not raw_nums:
+                    Log.log_warn(
+                        f"{tag} key={key!r}: no map id found in suffix/description/maparea "
+                        f"(remaining={remaining}); requirement ignored"
+                    )
+                    continue
+
+                for raw_num in raw_nums:
+                    try:
+                        mapped_enum = self.string_to_mapenum(raw_num)
+                    except Exception as e:
+                        Log.log_warn(f"{tag} key={key!r}: map parse failed for {raw_num!r}: {e}")
+                        continue
+                    if mapped_enum:
+                        action[mapped_enum] = remaining
+                        Log.log_debug_1(
+                            f"{tag} key={key!r}: map {raw_num!r} (from {source}) -> "
+                            f"{mapped_enum} remaining={remaining}"
+                        )
+                    else:
+                        Log.log_warn(
+                            f"{tag} key={key!r}: map {raw_num!r} (from {source}) "
+                            f"did not map to a MapEnum"
+                        )
+
+        Log.log_debug_1(f"{tag} result={action if action else None}")
+        return action if action else None
+
+    def _dump_poi_quest_stats_for_debug(self, poi_quest_stats, target_quest: Quest):
+        if not (arg.args.parsed_args is not None and arg.args.parsed_args.debug_output):
+            return
+
+        timestamp = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
+        dump_path = (
+            f"debug|poi_quest_records_{target_quest.name}_{target_quest.quest_id}_"
+            f"{timestamp}.json"
+        )
+        try:
+            JsonData.dump_json(poi_quest_stats, dump_path, pretty=True)
+            Log.log_debug_1(
+                "Dumped POI quest stats for quest count debugging to "
+                f"{JsonData.create_path(dump_path)}."
+            )
+        except Exception as e:
+            Log.log_warn(f"Failed to dump POI quest stats for debugging: {e}")
+
+    def string_to_mapenum(self, raw_num: str) -> MapEnum:
+        """Converts raw poi map identifier strings (like '15', '16', '722', '732', '5-4')
+        to the corresponding standardized MapEnum.
+
+        Handles multi-phase map bosses (e.g., 7-2-G, 7-2-M, 7-3-E, 7-3-P).
+        """
+        if not raw_num:
+            return None
+        num = raw_num.strip()
+
+        special_mappings = {
+            "16": MapEnum.W1_6_N,
+            "721": MapEnum.W7_2_G,
+            "722": MapEnum.W7_2_M,
+            "731": MapEnum.W7_3_E,
+            "732": MapEnum.W7_3_P,
+            "751": MapEnum.W7_5_K,
+            "752": MapEnum.W7_5_Q,
+            "753": MapEnum.W7_5_T,
+            "7-2-1": MapEnum.W7_2_G,
+            "7-2-2": MapEnum.W7_2_M,
+            "7-3-1": MapEnum.W7_3_E,
+            "7-3-2": MapEnum.W7_3_P,
+            "7-5-1": MapEnum.W7_5_K,
+            "7-5-2": MapEnum.W7_5_Q,
+            "7-5-3": MapEnum.W7_5_T,
+        }
+
+        if num in special_mappings:
+            return special_mappings[num]
+
+        if num.isdigit() and len(num) == 3:
+            # multi-phase gauge id (map + phase). Known ones are in the table above;
+            # unknown ones fall back to the plain map (e.g. 764 -> B-7-6).
+            cand = f"B-{num[0]}-{num[1]}"
+            try:
+                enum_item = MapEnum(cand)
+            except (ValueError, KeyError):
+                enum_item = None
+            if enum_item is not None:
+                Log.log_warn(
+                    f"Gauge id {num!r} is not in special_mappings; falling back to {cand}. "
+                    f"Add a mapping if this phase needs its own config."
+                )
+                return enum_item.without_quest_enum
+            Log.log_warn(f"MapEnum not found for gauge id {num!r}")
+            return None
+
+        if "-" in num:
+            map_str = f"B-{num}"
+
+        elif num.isdigit() and len(num) == 2:
+            map_str = f"B-{num[0]}-{num[1]}"
+
+        else:
+            Log.log_error(f"Unknown map string format found: {num!r}")
+            return None
+
+        try:
+            enum_item = MapEnum(map_str)
+            return enum_item.without_quest_enum
+        except (ValueError, KeyError):
+            Log.log_warn(
+                f"MapEnum not found for map string: {map_str} (Original input: {num})"
             )
             return None
 
-        i = 0
-        while True:
-            quest_name = quest_tree_dom("div.questInfo").eq(i)(".questIcon").text()
-            # Log.log_debug(f"quest_name:{quest_name}")
-
-            if quest_name == target_quest_name:
-                action_raw = (
-                    quest_tree_dom("div.questInfo").eq(i)(".questCount").attr("title")
+    def get_poi_quest_stats(self):
+        """Fetch poi quest store and log/dump the raw payload for debugging."""
+        mode = cfg.config.general.interaction_mode
+        stats = self._fetch_poi_quest_stats()
+        try:
+            if not isinstance(stats, dict):
+                Log.log_debug_1(
+                    f"[poi_raw] mode={mode} returned non-dict: {type(stats).__name__}"
                 )
-                Log.log_debug_1(f"action_raw:{action_raw}")
-                if action_raw == None:
-                    return None
-                action_raw_line = action_raw.split("\n")
-                action = {}
+            else:
+                records = stats.get("records") or {}
+                goals = stats.get("questGoals") or {}
+                Log.log_debug_1(
+                    f"[poi_raw] mode={mode} keys={list(stats.keys())} "
+                    f"records={len(records)} questGoals={len(goals)} "
+                    f"error={stats.get('error')!r}"
+                )
+                Log.log_debug_1(
+                    f"[poi_raw] record ids={sorted(records.keys(), key=str)}"
+                )
+                # which records have a matching questGoals entry, and what do they carry
+                for qid, rec in records.items():
+                    goal = goals.get(qid)
+                    req_keys = (
+                        [k for k, v in rec.items() if isinstance(v, dict)]
+                        if isinstance(rec, dict)
+                        else []
+                    )
+                    Log.log_debug_2(
+                        f"[poi_raw] quest {qid}: requirement keys={req_keys} "
+                        f"has_goal={goal is not None}"
+                    )
+                self._dump_poi_quest_stats_raw(stats)
+        except Exception as e:
+            Log.log_warn(f"[poi_raw] failed to log poi quest stats: {e}")
+        return stats
 
-                if quest_name == "Bw1":
-                    action_raw_line[3] = action_raw_line[3].replace(" ", "/")
-                    s_count = int(action_raw_line[3].split("/")[1]) - int(
-                        action_raw_line[3].split("/")[0]
-                    )
-                    action_raw_line[2] = action_raw_line[2].replace(" ", "/")
-                    boss_win_count = int(action_raw_line[2].split("/")[1]) - int(
-                        action_raw_line[2].split("/")[0]
-                    )
-                    action_raw_line[1] = action_raw_line[1].replace(" ", "/")
-                    boss_count = int(action_raw_line[1].split("/")[1]) - int(
-                        action_raw_line[1].split("/")[0]
-                    )
-                    action_raw_line[0] = action_raw_line[0].replace(" ", "/")
-                    sortie_count = int(action_raw_line[0].split("/")[1]) - int(
-                        action_raw_line[0].split("/")[0]
-                    )
+    def _dump_poi_quest_stats_raw(self, stats):
+        """Always dump the full poi quest store when --debug-output is on."""
+        if not (arg.args.parsed_args is not None and arg.args.parsed_args.debug_output):
+            return
+        timestamp = datetime.now().strftime("%Y-%m-%d-%H-%M-%S-%f")
+        dump_path = f"debug|poi_quest_raw_{timestamp}.json"
+        try:
+            JsonData.dump_json(stats, dump_path, pretty=True)
+            Log.log_debug_1(
+                f"[poi_raw] dumped full poi quest store to {JsonData.create_path(dump_path)}"
+            )
+        except Exception as e:
+            Log.log_warn(f"[poi_raw] failed to dump poi quest store: {e}")
 
-                    if s_count > 0:
-                        action[MapEnum.W1_1] = s_count
-                    elif boss_win_count > 0:
-                        action[MapEnum.W1_5] = boss_win_count
-                    elif boss_count > 0:
-                        action[MapEnum.W1_5] = boss_count
-                    elif sortie_count > 0:
-                        action[MapEnum.W1_1] = sortie_count
+    def _fetch_poi_quest_stats(self):
+        import json
 
-                elif quest_name == "Bq8":
-                    action_raw_line[0] = action_raw_line[0].replace(" ", "/")
-                    s_1_5_count = int(action_raw_line[0].split("/")[1]) - int(
-                        action_raw_line[0].split("/")[0]
-                    )
-                    action_raw_line[1] = action_raw_line[1].replace(" ", "/")
-                    s_7_1_count = int(action_raw_line[1].split("/")[1]) - int(
-                        action_raw_line[1].split("/")[0]
-                    )
-                    action_raw_line[2] = action_raw_line[2].replace(" ", "/")
-                    s_7_2_G_count = int(action_raw_line[2].split("/")[1]) - int(
-                        action_raw_line[2].split("/")[0]
-                    )
-                    action_raw_line[3] = action_raw_line[3].replace(" ", "/")
-                    s_7_2_M_count = int(action_raw_line[3].split("/")[1]) - int(
-                        action_raw_line[3].split("/")[0]
-                    )
+        Log.log_debug_1("get poi quests stats...")
 
-                    if s_1_5_count > 0:
-                        action[MapEnum.W1_5] = s_1_5_count
-                    elif s_7_1_count > 0:
-                        action[MapEnum.W7_1] = s_7_1_count
-                    elif s_7_2_G_count > 0:
-                        action[MapEnum.W7_2_G] = s_7_2_G_count
-                    elif s_7_2_M_count > 0:
-                        action[MapEnum.W7_2_M] = s_7_2_M_count
+        if cfg.config.general.interaction_mode is InteractionModeEnum.POI:
+            try:
+                return self.poi_client.get_quest_stats()
+            except PoiClientError as e:
+                Log.log_error(f"Failed to get poi quests stats: {str(e)}")
+                return {}
 
-                elif quest_name[0] == "D":
-                    for line in action_raw_line:
-                        line = line.replace(" ", "/")
-                        count = int(line.split("/")[1]) - int(line.split("/")[0])
-                        import expedition.expedition_core as exp
+        js_code = """
+        (() => {
+            const diagnostics = () => {
+                const interestingWindowKeys = [
+                    "getStore",
+                    "POI_VERSION"
+                ].filter((key) => key in window);
 
-                        map = exp.expedition.get_exp_enum_from_name(line.split("/")[-1])
-                        if count > 0:
-                            action[map] = count
-                else:
-                    for line in action_raw_line:
-                        line = line.replace(" ", "/")
-                        count = int(line.split("/")[1]) - int(line.split("/")[0])
-                        line = line.replace("]", "[")
-                        map = line.split("[")[1][1:]
-                        if count > 0:
-                            if MapEnum("B-" + map).without_quest_enum == MapEnum.W1_6_N:
-                                # patch to turn B1-6-N from quest to B1-6
-                                action[MapEnum.W1_6] = count
-                            else:
-                                action[MapEnum("B-" + map).without_quest_enum] = count
+                return {
+                    url: window.location?.href,
+                    title: document?.title,
+                    interestingWindowKeys,
+                    hasGetStore: typeof window.getStore,
+                    hasPoi: typeof window.poi
+                };
+            };
 
-                return action
-            elif quest_name == "":
-                return None
-            i = i + 1
+            try {
+                const store = window.getStore();
+        
+                if (store && store.info && store.info.quests) {
+                    return JSON.stringify(store.info.quests);
+                }
+        
+                return JSON.stringify({
+                    error: "POI quest store not found",
+                    diagnostics: diagnostics()
+                });
+            } catch (e) {
+                return JSON.stringify({
+                    error: e.message,
+                    diagnostics: diagnostics()
+                });
+            }
+        })()
+        """
+
+        try:
+            response = self.poi_hook.Runtime.evaluate(
+                expression=js_code, returnByValue=True
+            )
+
+            Log.log_debug_2(f"response: {response}")
+
+            if isinstance(response, (list, tuple)) and len(response) > 0:
+                resp_dict = response[0]
+            else:
+                resp_dict = response
+
+            if resp_dict and "result" in resp_dict and "result" in resp_dict["result"]:
+                raw_json = resp_dict["result"]["result"].get("value", "{}")
+                poi_quests = json.loads(raw_json)
+                return poi_quests
+            else:
+                Log.log_error("Failed to parse CDP response data structure from poi.")
+                Log.log_debug_1(f"[poi_raw] unparsable CDP response: {resp_dict}")
+                return {}
+
+        except Exception as e:
+            Log.log_error(f"Failed to get poi quests stats: {str(e)}")
+            return {}
 
     def save_screenshots(self):
 
@@ -1193,6 +1097,11 @@ class Kca(object):
                 Log.log_msg(dialog)
             Log.log_warn("Press Enter to continue")
             input()
+
+    def close(self):
+        """Release POI client and webhook resources during shutdown."""
+        self.interaction.close()
+        api_listener.api_listener.stop()
 
 
 kca = Kca()

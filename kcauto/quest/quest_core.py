@@ -173,7 +173,9 @@ class QuestCore(CoreBase):
     def quests_str(self):
         return_string = f"Visible quests: pg{self.tot_page}"
         for q in self.current_quest_list:
-            return_string += f", {q.quest_id}:{q.name}:{q.state.name})"
+            return_string += (
+                f", {q.quest_id}:{q.name}:{q.state.name}:{q.progress_flag.name})"
+            )
         return return_string
 
     def _to_tab(self, tab_name):
@@ -209,7 +211,9 @@ class QuestCore(CoreBase):
             kca_u.kca.wait(
                 "left", "quest|filter_tab_active_active.png", similarity=NEAR_EXACT
             )
-            api.api.update_from_api({KCSAPIEnum.QUEST_LIST})  # update quest_list
+            api_results = api.api.update_from_api({KCSAPIEnum.QUEST_LIST})
+            if KCSAPIEnum.QUEST_LIST.name in api_results:
+                self._reconcile_tracked_quests()
 
         kca_u.kca.click_existing(
             "lower", "global|page_last.png", pad=PAGE_NAV
@@ -509,14 +513,23 @@ class QuestCore(CoreBase):
         )
         self.cur_page = math.ceil((idx + 1) / 5)
 
-        quest_list_region = Region(
-            kca_u.kca.game_x + 230, kca_u.kca.game_y + 173 + ((idx % 5) * 102), 830, 30
-        )
+        quest_list_region = Region(230, 173 + ((idx % 5) * 102), 830, 30)
         quest_list_region.click()
 
     def _untrack_quest(self, quest: Quest):
         Log.log_msg(f"No longer tracking quest {quest.name}.")
         self.next_check_intervals.pop(quest.quest_id, None)
+
+    def _reconcile_tracked_quests(self):
+        visible_quest_ids = {quest.quest_id for quest in self.current_quest_list}
+        stale_quest_ids = set(self.next_check_intervals) - visible_quest_ids
+
+        for quest_id in stale_quest_ids:
+            quest = self.next_check_intervals[quest_id]
+            Log.log_msg(
+                f"No longer tracking quest {quest.name}; it is not in the active quest list."
+            )
+            self.next_check_intervals.pop(quest_id)
 
     def _track_quest(self, quest: Quest):
         Log.log_msg(f"Tracking quest {quest.name}.")

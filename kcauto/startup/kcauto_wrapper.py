@@ -26,8 +26,6 @@ def kcauto_main():
                 _.kcauto.hook_health_check()
                 _.kcauto.check_config()
                 if _.kcauto.scheduler_kca_active:
-                    # if first_loop == True:
-
                     Log.log_debug_1("New kca_loop started")
 
                     _.kcauto.initialization_check()
@@ -37,7 +35,7 @@ def kcauto_main():
                     _.kcauto.run_combat_logic()
 
                     _.kcauto.run_repair_logic(passive_only=True)
-                    _.kcauto.run_shipswitch_logic()
+                    _.kcauto.run_ship_rotation_logic()
                     _.kcauto.check_end_loop_at_port()
                     _.kcauto.print_stats()
                 _.kcauto.run_scheduler()
