@@ -534,7 +534,8 @@ class WheelPicker(Widget, can_focus=True):
     ) -> None:
         super().__init__(id=id)
         self.wheels = list(wheels)
-        self.col = 0
+        # plain picker: start on the smallest digit (the last wheel); grouped mode sets it when a group is entered
+        self.col = 0 if grouped else max(0, len(self.wheels) - 1)
         self.rows_shown = self.VISIBLE
         self.grouped = grouped
         self.button_labels = list(
@@ -709,7 +710,8 @@ class WheelPicker(Widget, can_focus=True):
         """Grouped mode: enter level 2 and adjust this group's digits. Remembers the current values so Esc can restore them."""
         self.level = "digit"
         group = self._group_range(start)
-        self.col = column if column is not None and column in group else start
+        # default to the smallest digit of the group (its last wheel), unless a digit was clicked
+        self.col = column if column is not None and column in group else group[-1]
         self._entry = {i: self.wheels[i].index for i in group}
         self.refresh()
         self.post_message(self.LevelChanged(self, "digit"))

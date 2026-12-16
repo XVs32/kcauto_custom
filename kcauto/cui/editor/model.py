@@ -27,8 +27,8 @@ GROUP_TITLES = {
     "ports": "Ports",
     "fleets": "Fleets",
     "resources": "Resources",
-    "build": "Build",
-    "develop": "Develop",
+    "build": "Construction",
+    "develop": "Development",
 }
 OTHER = (
     "other"  # last entry on the editor's left: unknown keys that are not in the schema
@@ -196,7 +196,10 @@ def describe(
     ]
     if forced_off:
         lines.append(
-            HelpLine(t("Ship rotation is off while combat is enabled"), "#6b7280")
+            HelpLine(
+                t("Ship rotation and passive repair are off while combat is enabled"),
+                "#6b7280",
+            )
         )
     if ignored:
         lines.append(
@@ -590,6 +593,15 @@ def preset_single_value(token: str) -> Any:
     return int(token)
 
 
+SORTIE_MAP_KEY = "combat.sortie_map"
+SORTIE_PRESET_KEY = "combat.fleet_presets"
+
+
+def combat_fleet_options() -> list[tuple[str, str]]:
+    """Fleet preset choices asked after picking a fixed sortie map: auto first, then 1-15."""
+    return [("auto", "auto"), *((n, n) for n in PRESET_NUMBERS)]
+
+
 def has_duplicates(items: Sequence[Any]) -> bool:
     texts = [str(i) for i in items]
     return len(set(texts)) != len(texts)
@@ -600,6 +612,11 @@ def has_duplicates(items: Sequence[Any]) -> bool:
 # ---------------------------------------------------------------------- #
 # Only the top-level keys (quest IDs) of these two files are read; the first file that exists wins.
 QUEST_FILES = ("data/quests/quests.json", "template/data/quests/quests.json")
+# KC3 quest texts: {"228": {"code": "Bw5", "name": ..., "desc": ...}}; looked up by quest number, then by code.
+QUEST_TEXT_FILES = (
+    "data/quests/kc3_quests_en.json",
+    "template/data/quests/kc3_quests_en.json",
+)
 # Optional text fields of a quest entry that are shown as its description (the first one found wins).
 QUEST_DESC_KEYS = ("description", "desc", "name", "title", "comment", "text")
 
@@ -608,7 +625,8 @@ QUEST_DESC_KEYS = ("description", "desc", "name", "title", "comment", "text")
 class QuestInfo:
     id: str
     note: str = ""  # e.g. "#201 daily"
-    desc: str = ""  # human readable description, when quests.json carries one
+    desc: str = ""  # human readable description (kc3_quests_en.json first, then quests.json)
+    name: str = ""  # quest title, from kc3_quests_en.json
 
 
 def find_quest_file(root: Path | str = ".") -> Optional[Path]:
@@ -618,6 +636,32 @@ def find_quest_file(root: Path | str = ".") -> Optional[Path]:
         if path.is_file():
             return path
     return None
+
+
+def _load_quest_texts(root: Path | str) -> tuple[dict[str, dict], dict[str, dict]]:
+    """(by quest number, by code) from kc3_quests_en.json; empty when the file is missing or malformed."""
+    base = Path(root)
+    for rel in QUEST_TEXT_FILES:
+        path = base / rel
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}, {}
+        if not isinstance(data, dict):
+            return {}, {}
+        by_id = {str(k): v for k, v in data.items() if isinstance(v, dict)}
+        by_code = {
+            v["code"]: v for v in by_id.values() if isinstance(v.get("code"), str)
+        }
+        return by_id, by_code
+    return {}, {}
+
+
+def _text(body: Mapping[str, Any], key: str) -> str:
+    v = body.get(key)
+    return v.strip() if isinstance(v, str) else ""
 
 
 def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
@@ -631,10 +675,12 @@ def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
         return []
     if not isinstance(data, dict):
         return []
+    texts_by_id, texts_by_code = _load_quest_texts(root)
     out: list[QuestInfo] = []
     for qid, body in data.items():
         if not isinstance(qid, str) or not isinstance(body, dict):
             continue
+        text = texts_by_id.get(str(body.get("id"))) or texts_by_code.get(qid) or {}
         bits = []
         if isinstance(body.get("id"), int):
             bits.append(f"#{body['id']}")
@@ -645,7 +691,14 @@ def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
             if isinstance(body.get(key), str) and body[key].strip():
                 desc = body[key].strip()
                 break
-        out.append(QuestInfo(qid, " ".join(bits), desc))
+        out.append(
+            QuestInfo(
+                qid,
+                " ".join(bits),
+                _text(text, "desc") or desc,
+                _text(text, "name"),
+            )
+        )
     return out
 
 
@@ -1115,36 +1168,118 @@ BULK_EXPEDITION = (
     "@expedition.all_fleets"  # virtual row, does not correspond to any config key
 )
 
-# (display name, list written to every fleet). Add a line here to add a preset.
-EXPEDITION_PRESETS: tuple[tuple[str, list[str]], ...] = (
-    ("auto", ["auto"]),
-    ("overnight", ["overnight"]),
-)
-CUSTOM = "__custom__"
+# Keyword plans (ExpeditionEnum.AUTO/ACTIVE/PASSIVE/OVERNIGHT) depend on "expedition.fleet_preset":
+#   "auto" -> written as the *string* keyword in every fleet (the bot resolves it itself)
+#   null   -> auto fleet is disabled, fleets 2/3/4 must be ints: the numbers from expedition_preset.json are written
+# Other plans (e.g. "user") are always written as the numbers from the file.
+EXPEDITION_KEYWORDS = ("active", "passive", "overnight", "auto")
+EXPEDITION_FLEET_PRESET_KEY = "expedition.fleet_preset"
+EXPEDITION_PRESET_FILE = "expedition_preset.json"
 CLEAR = "__clear__"
+AUTO_YES = "__auto_yes__"
+AUTO_NO = "__auto_no__"
+
+ExpeditionPlans = list[tuple[str, list[list[Any]]]]
 
 
-def expedition_bulk_options() -> list[tuple[str, Any]]:
-    opts: list[tuple[str, Any]] = [(name, name) for name, _ in EXPEDITION_PRESETS]
-    opts.append((t("custom list…   (same destinations for fleets 2/3/4)"), CUSTOM))
+def expedition_auto_mode(values: Mapping[str, Any]) -> bool:
+    """True when expedition.fleet_preset is "auto"."""
+    return values.get(EXPEDITION_FLEET_PRESET_KEY) == "auto"
+
+
+def _valid_exp_item(x: Any) -> bool:
+    return not isinstance(x, bool) and isinstance(x, (str, int))
+
+
+def load_expedition_presets(root: Path | str) -> ExpeditionPlans:
+    """Read data/expedition/expedition_preset.json (fallback template/data/expedition/).
+
+    File format: {"name": [[fleet 2 items], [fleet 3 items], [fleet 4 items]], ...}.
+    Returned as in the file; see expedition_resolve for what is actually written.
+    Malformed entries and plans empty for every fleet are skipped ("clear all" covers those).
+    If no usable file is found, only the keyword plans are offered.
+    """
+    base = Path(root)
+    data: Any = None
+    for path in (
+        base / "data" / "expedition" / EXPEDITION_PRESET_FILE,
+        base / "template" / "data" / "expedition" / EXPEDITION_PRESET_FILE,
+    ):
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        break
+    out: ExpeditionPlans = []
+    if isinstance(data, dict):
+        for name, body in data.items():
+            if (
+                isinstance(body, list)
+                and len(body) == len(EXPEDITION_FLEET_KEYS)
+                and all(
+                    isinstance(f, list) and all(_valid_exp_item(i) for i in f)
+                    for f in body
+                )
+                and any(body)
+            ):
+                out.append((str(name), [list(f) for f in body]))
+        return out
+    return [(k, [[k] for _ in EXPEDITION_FLEET_KEYS]) for k in EXPEDITION_KEYWORDS]
+
+
+def expedition_needs_auto(name: str) -> bool:
+    """The "auto" plan is only valid with expedition.fleet_preset = "auto" (fleets cannot be ints)."""
+    return name == "auto"
+
+
+def expedition_resolve(
+    name: str, plans: Sequence[tuple[str, list[list[Any]]]], auto_mode: bool
+) -> Optional[list[list[Any]]]:
+    """Per-fleet lists (fleets 2, 3, 4) to write for a plan, or None if impossible in that mode."""
+    for n, fleets in plans:
+        if n != name:
+            continue
+        if name in EXPEDITION_KEYWORDS and auto_mode:
+            return [[name] for _ in EXPEDITION_FLEET_KEYS]
+        if not auto_mode and any(isinstance(i, str) for f in fleets for i in f):
+            return None
+        return [list(f) for f in fleets]
+    return None
+
+
+def _preset_summary(fleets: Sequence[Sequence[Any]]) -> str:
+    if all(isinstance(i, str) for f in fleets for i in f):
+        return t("all fleets")
+    return " | ".join(",".join(str(i) for i in f) if f else "-" for f in fleets)
+
+
+def expedition_bulk_options(plans: Sequence[tuple[str, list[list[Any]]]]) -> list[tuple[str, Any]]:
+    opts: list[tuple[str, Any]] = [
+        (f"{name}   ({_preset_summary(fleets)})", name) for name, fleets in plans
+    ]
     opts.append((t("clear all   (no expedition)"), CLEAR))
     return opts
 
 
-def expedition_preset_items(name: str) -> list[str]:
-    for n, items in EXPEDITION_PRESETS:
-        if n == name:
-            return list(items)
-    return []
+def expedition_auto_options() -> list[tuple[str, Any]]:
+    return [
+        (t("yes   (fleet preset mode = auto; active/passive/overnight/auto as keywords)"), AUTO_YES),
+        (t("no    (fleet preset mode = off; destinations as numbers)"), AUTO_NO),
+    ]
 
 
-def expedition_common(values: Mapping[str, Any]) -> Optional[str]:
-    """When the three fleets have the same setting, return the matching preset name; otherwise None."""
-    lists = [values.get(k) for k in EXPEDITION_FLEET_KEYS]
-    if not all(isinstance(x, list) for x in lists) or any(x != lists[0] for x in lists):
+def expedition_common(
+    values: Mapping[str, Any], plans: Sequence[tuple[str, list[list[Any]]]]
+) -> Optional[str]:
+    """When the three fleets exactly match a plan (in the current mode), return its name."""
+    current = [values.get(k) for k in EXPEDITION_FLEET_KEYS]
+    if not all(isinstance(x, list) for x in current):
         return None
-    for name, items in EXPEDITION_PRESETS:
-        if lists[0] == items:
+    auto_mode = expedition_auto_mode(values)
+    for name, _ in plans:
+        if expedition_resolve(name, plans, auto_mode) == current:
             return name
     return None
 

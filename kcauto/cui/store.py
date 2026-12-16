@@ -92,8 +92,6 @@ class ConfigStore:
         self.forced_notes: list[
             str
         ] = []  # settings that were forced to change (the UI shows a notification after reading them)
-        self.migration_notes: list[str] = []  # config upgrades done while loading (shown once by the UI)
-        self._migrate()
         self._enforce()
         self._notify(None)
 
@@ -158,32 +156,25 @@ class ConfigStore:
 
     def revert_all(self) -> None:
         self._values = copy.deepcopy(self._saved)
-        self._migrate()
         self._enforce()
         self._notify(None)
 
-    def _migrate(self) -> None:
-        """Upgrade a config written by an older version: ``ship_switcher.*`` becomes ``ship_rotation.*`` (values kept) and the
-        legacy slot rules are dropped (see ``ship_rotation_profiles.migrate``).
-
-        ``_saved`` keeps the old content, so the upgrade counts as a change and is written by the next save.
-        """
-        self._values, notes = srp.migrate(self._values)
-        self.migration_notes.extend(notes)
-
     def _enforce(self) -> None:
-        """Force ship rotation off when combat is enabled. Notifies only if something changed."""
-        if srp.forced_off(self._values) and self._values.get(srp.ENABLED_KEY) is True:
-            self._values[srp.ENABLED_KEY] = False
-            self.forced_notes.append("ship_rotation")  # the UI maps this code to its message
-            self._notify(srp.ENABLED_KEY)
+        """Force ship rotation and passive repair off when combat is enabled. Notifies only if something changed."""
+        if not srp.forced_off(self._values):
+            return
+        turned_off = [
+            key for key in srp.COMBAT_EXCLUSIVE_KEYS if self._values.get(key) is True
+        ]
+        for key in turned_off:
+            self._values[key] = False
+        if turned_off:
+            self.forced_notes.append("combat_on")  # the UI maps this code to its message
+            for key in turned_off:
+                self._notify(key)
 
     def pop_forced(self) -> list[str]:
         notes, self.forced_notes = self.forced_notes, []
-        return notes
-
-    def pop_migration_notes(self) -> list[str]:
-        notes, self.migration_notes = self.migration_notes, []
         return notes
 
     # ------------------------------------------------------------------ #

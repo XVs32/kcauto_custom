@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
 from ..i18n import t
-from ...util.json_data import JsonData
+from util.json_data import JsonData
 
 ENABLED_KEY = "ship_rotation.enabled"
 PROFILE_KEY = "ship_rotation.profile"
@@ -153,6 +153,15 @@ def state(values: Mapping[str, Any]) -> str:
     return "on" if values.get(PROFILE_KEY) in load().names else "missing"
 
 
+# Ship rotation and passive repair are always off while combat is enabled (none can be used together with combat).
+COMBAT_EXCLUSIVE_KEYS = (ENABLED_KEY, "passive_repair.enabled")
+
+
 def forced_off(values: Mapping[str, Any]) -> bool:
-    """Ship rotation is always off while combat is enabled (the two cannot be used together)."""
+    """Combat is enabled, so ship rotation and passive repair are forced off."""
     return values.get(COMBAT_ENABLED_KEY) is True
+
+
+def is_forced_off(values: Mapping[str, Any], key: str) -> bool:
+    """Whether this very setting is currently forced off by the enabled combat module."""
+    return key in COMBAT_EXCLUSIVE_KEYS and forced_off(values)
