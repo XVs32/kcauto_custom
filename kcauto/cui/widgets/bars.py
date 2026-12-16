@@ -8,7 +8,7 @@ from typing import Optional, Sequence
 from rich.text import Text
 from textual.widgets import Static
 
-from .. import keymap
+from .. import i18n, keymap
 from ..layout import fit_segments
 from ..procstats import fmt_bytes, fmt_duration, sparkline
 from ..runner import ProcSample
@@ -31,7 +31,7 @@ def dashboard_hints(
         (k.display("debug"), "debug"),
         ("enter", "edit"),
         ("log ⏎", "apply"),
-        (k.display("language"), "lang"),
+        *(((k.display("language"), "lang"),) if i18n.SWITCHING_ENABLED else ()),
         (k.display("quit"), "quit"),
     )
 
