@@ -90,6 +90,13 @@ class MapEnum(EnumBase):
             return self.__class__.auto_map_select
 
     @property
+    def world_and_map_enum(self):
+        if self.value != "auto":
+            return self.__class__("B-" + self.world_and_map)
+        else:
+            return self.__class__.auto_map_select
+
+    @property
     def world_and_map_and_node(self):
         if self.value != "auto":
             return self.value[self.value.index("-") + 1 :]
