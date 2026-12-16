@@ -160,11 +160,18 @@ class ConfigStore:
         self._notify(None)
 
     def _enforce(self) -> None:
-        """Force ship rotation off when combat is enabled. Notifies only if something changed."""
-        if srp.forced_off(self._values) and self._values.get(srp.ENABLED_KEY) is True:
-            self._values[srp.ENABLED_KEY] = False
-            self.forced_notes.append("ship_rotation")  # the UI maps this code to its message
-            self._notify(srp.ENABLED_KEY)
+        """Force ship rotation and passive repair off when combat is enabled. Notifies only if something changed."""
+        if not srp.forced_off(self._values):
+            return
+        turned_off = [
+            key for key in srp.COMBAT_EXCLUSIVE_KEYS if self._values.get(key) is True
+        ]
+        for key in turned_off:
+            self._values[key] = False
+        if turned_off:
+            self.forced_notes.append("combat_on")  # the UI maps this code to its message
+            for key in turned_off:
+                self._notify(key)
 
     def pop_forced(self) -> list[str]:
         notes, self.forced_notes = self.forced_notes, []

@@ -122,7 +122,10 @@ class ModuleList(Widget, can_focus=True):
     def action_move(self, delta: int) -> None:
         if self.at_parent:
             if delta > 0:
+                # leaving ".." downwards: go to the module after it (the first one), not back to the last one
+                self._index = 0  # forget where we came from, so the highlight never flashes there
                 self.at_parent = False
+                self.post_message(self.Selected(0))
                 self.refresh()
             return
         new = self._index + delta
@@ -138,7 +141,12 @@ class ModuleList(Widget, can_focus=True):
         self.post_message(self.Back() if self.at_parent else self.EnterForm())
 
     def action_right_form(self) -> None:
-        if not self.at_parent:
+        if self.at_parent:
+            self._index = 0  # forget where we came from
+            self.at_parent = False
+            self.post_message(self.Selected(0))  # the module after ".."
+            self.refresh()
+        else:
             self.post_message(self.EnterForm())
 
     def on_click(self, event: events.Click) -> None:
@@ -223,7 +231,8 @@ class ModuleTabs(Widget, can_focus=True):
 
     BINDINGS = [
         Binding("enter,space", "press", show=False),
-        Binding("up,pageup,home", "stay", show=False),
+        Binding("pageup,home", "stay", show=False),
+        Binding("up", "to_parent", show=False),
     ]
 
     class Step(Message):
@@ -251,6 +260,12 @@ class ModuleTabs(Widget, can_focus=True):
 
     def action_stay(self) -> None:
         pass
+
+    def action_to_parent(self) -> None:
+        """↑ on the switcher (already at the top): move onto the ".." entry (Enter leaves)."""
+        if not self.at_parent:
+            self.at_parent = True
+            self.refresh()
 
     def action_press(self) -> None:
         if self.at_parent:
@@ -381,9 +396,7 @@ class FieldRow(Widget, can_focus=True):
         label_w, value_w = N.row_columns(width, compact)
         label = field.label if field else self.key
         ignored = ignored_by_override(self.key, self.store.get(OVERRIDE_KEY))
-        forced = self.key == srp.ENABLED_KEY and srp.forced_off(
-            self.store.as_dict()
-        )
+        forced = srp.is_forced_off(self.store.as_dict(), self.key)
         ignored = ignored or forced
         dim = bool(field and field.advanced) or ignored
         adjustable = M.adjustable(field)
@@ -728,7 +741,14 @@ class EditorScreen(Screen):
         if self.has_class("narrow"):
             self.action_module(direction)
         elif direction < 0:
-            self.query_one(ModuleList).focus()
+            modules = self.query_one(ModuleList)
+            if modules.has_focus:
+                # already at the far left: ← jumps onto the ".." row (Enter leaves)
+                if not modules.at_parent:
+                    modules.at_parent = True
+                    modules.refresh()
+            else:
+                modules.focus()
 
     # ------------------------------------------------------------------ #
     # row movement
@@ -736,6 +756,10 @@ class EditorScreen(Screen):
     def action_row(self, delta: int) -> None:
         if self._edit_row is not None:
             return  # second level: ↑ ↓ do not move, so you do not leave by accident
+        if delta > 0 and self.has_class("narrow"):
+            tabs = self.query_one(ModuleTabs)
+            if tabs.at_parent:
+                self._show_module(0)  # ↓ from "..": the module after it, not back to the last one
         rows = self._field_rows()
         if not rows:
             return
@@ -744,7 +768,9 @@ class EditorScreen(Screen):
             rows.index(focused) if focused in rows else (-1 if delta > 0 else len(rows))
         )
         if delta < 0 and current == 0 and self.has_class("narrow"):
-            self._select_parent()  # no ".." row in a narrow window: ↑ goes to the ".." tab
+            # narrow window: ↑ from the first field goes to the module selection bar (current module);
+            # one more ↑ there moves onto ".."
+            self.query_one(ModuleTabs).focus()
             return
         target = min(max(current + delta, 0), len(rows) - 1)
         rows[target].focus()
@@ -817,7 +843,7 @@ class EditorScreen(Screen):
             text.append(
                 t(
                     "Set the expedition destinations of fleets 2, 3 and 4 in one go "
-                    "(auto, overnight, a custom list, or clear)."
+                    "(a plan from the preset file, or clear)."
                 )
                 + "\n",
                 style="#9aa0a6",
@@ -843,8 +869,7 @@ class EditorScreen(Screen):
                 issues,
                 changed=changed,
                 ignored=ignored_by_override(key, self.store.get(OVERRIDE_KEY)),
-                forced_off=key == srp.ENABLED_KEY
-                and srp.forced_off(self.store.as_dict()),
+                forced_off=srp.is_forced_off(self.store.as_dict(), key),
             )
             for i, line in enumerate(lines):
                 text.append(line.text, style=line.style or None)
@@ -1012,7 +1037,10 @@ class EditorScreen(Screen):
         done = partial(self._dialog_done, key)
         is_list = isinstance(value, list)
 
-        if kind in ("bool", "choice") or (kind == "choice_int" and _is_int(value)):
+        if kind == "bool" and isinstance(value, bool):
+            # switch: Enter / Space flips it right away, no second level (← → still flip it while editing)
+            self._commit(key, not value)
+        elif kind == "choice" or (kind == "choice_int" and _is_int(value)) or kind == "bool":
             # switch / enum / integer with few levels: no dialog. Enter starts editing (second level),
             # ← → change the value, Enter confirms, Esc restores, then back to the list (first level)
             self._begin_edit(row)
@@ -1020,7 +1048,7 @@ class EditorScreen(Screen):
             spec = NumSpec(field.label, value, field.min, field.max)
             push(NumberDialog(field, field.label, [spec], as_list=False), done)
         elif kind == "map":
-            push(MapDialog(field, value, self._noro6_nodes()), done)
+            push(MapDialog(field, value, self._noro6_nodes()), self._map_done)
         elif (
             kind == "recipe"
             and is_list
@@ -1098,14 +1126,48 @@ class EditorScreen(Screen):
             want_object = bool(field and field.kind is Kind.OBJECT)
             push(JsonDialog(title, help_text, value, want_object=want_object), done)
 
+    # --- combat: sortie map decides the fleet preset ------------------------- #
+    def _map_done(self, result: Optional[Picked]) -> None:
+        if result is None:
+            return
+        old = self.store.get(M.SORTIE_MAP_KEY)
+        new = result.value
+        self._commit(M.SORTIE_MAP_KEY, new)
+        if new == old:
+            return
+        if new == "auto":
+            self._set_sortie_preset("auto")  # auto map -> auto fleet preset
+            return
+        field = SCHEMA[M.SORTIE_PRESET_KEY]
+        current = M.preset_wheel_current(field, self.store.get(M.SORTIE_PRESET_KEY))
+        self.app.push_screen(
+            ChoiceDialog(
+                t("Fleet preset"),
+                t("Which fleet preset should sortie {map} use?", map=new),
+                M.combat_fleet_options(),
+                current,
+            ),
+            self._sortie_preset_chosen,
+        )
+
+    def _sortie_preset_chosen(self, result: Optional[Picked]) -> None:
+        if result is not None:  # Esc keeps the current fleet preset
+            self._set_sortie_preset(result.value)
+
+    def _set_sortie_preset(self, token: str) -> None:
+        field = SCHEMA[M.SORTIE_PRESET_KEY]
+        like = self.store.get(M.SORTIE_PRESET_KEY)
+        self._commit(M.SORTIE_PRESET_KEY, M.preset_wheel_result(field, token, like))
+
     # --- expeditions: set fleets 2/3/4 at once ------------------------------ #
     def _open_bulk(self) -> None:
-        current = M.expedition_common(self.store.as_dict())
+        self._exp_plans = M.load_expedition_presets(self.project_root)
+        current = M.expedition_common(self.store.as_dict(), self._exp_plans)
         self.app.push_screen(
             ChoiceDialog(
                 t("All fleets 2 / 3 / 4"),
-                t("Set the expedition destinations of all three fleets at once."),
-                M.expedition_bulk_options(),
+                t("Pick an expedition plan for fleets 2, 3 and 4."),
+                M.expedition_bulk_options(self._exp_plans),
                 current,
             ),
             self._bulk_chosen,
@@ -1115,23 +1177,45 @@ class EditorScreen(Screen):
         if result is None:
             return
         choice = result.value
-        if choice == M.CUSTOM:
-            first = self.store.get(M.EXPEDITION_FLEET_KEYS[0])
-            same = all(self.store.get(k) == first for k in M.EXPEDITION_FLEET_KEYS)
-            items = first if same and isinstance(first, list) else []
-            field = SCHEMA[M.EXPEDITION_FLEET_KEYS[0]]
-            self.app.push_screen(ListDialog(field, items), self._bulk_custom)
-        elif choice == M.CLEAR:
-            self._apply_bulk([])
-        else:
-            self._apply_bulk(M.expedition_preset_items(choice))
+        if choice == M.CLEAR:
+            self._apply_bulk([[], [], []])
+            return
+        if M.expedition_needs_auto(choice):
+            # the "auto" keyword is only valid with fleet preset mode = auto
+            self._apply_plan(choice, True)
+            return
+        self._exp_choice = choice
+        auto_now = M.expedition_auto_mode(self.store.as_dict())
+        self.app.push_screen(
+            ChoiceDialog(
+                t("Fleet preset mode"),
+                t("Set Fleet preset mode to auto?"),
+                M.expedition_auto_options(),
+                M.AUTO_YES if auto_now else M.AUTO_NO,
+            ),
+            self._bulk_auto_chosen,
+        )
 
-    def _bulk_custom(self, result: Optional[Picked]) -> None:
-        if result is not None:
-            self._apply_bulk(result.value)
+    def _bulk_auto_chosen(self, result: Optional[Picked]) -> None:
+        if result is None:
+            return
+        self._apply_plan(self._exp_choice, result.value == M.AUTO_YES)
 
-    def _apply_bulk(self, items: list) -> None:
-        for key in M.EXPEDITION_FLEET_KEYS:
+    def _apply_plan(self, name: str, auto_mode: bool) -> None:
+        fleets = M.expedition_resolve(name, self._exp_plans, auto_mode)
+        if fleets is None:
+            self.app.notify(
+                t("This plan has no numbers for fleets 2/3/4."), timeout=3
+            )
+            return
+        self.store.set(M.EXPEDITION_FLEET_PRESET_KEY, "auto" if auto_mode else None)
+        self._apply_bulk(fleets)
+
+    def _apply_bulk(self, fleets: list[list]) -> None:
+        """fleets = one list per key of EXPEDITION_FLEET_KEYS (fleets 2, 3, 4)."""
+        if len(fleets) != len(M.EXPEDITION_FLEET_KEYS):
+            return
+        for key, items in zip(M.EXPEDITION_FLEET_KEYS, fleets):
             self.store.set(key, list(items))
 
     def _recipe_done(
