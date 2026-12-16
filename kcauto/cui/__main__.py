@@ -47,9 +47,13 @@ def main(argv: list[str] | None = None) -> int:
         "--lang",
         default=None,
         metavar="CODE",
-        help="editor language: "
-        + ", ".join(c for c, _ in i18n.available())
-        + " (default en; or set KCAUTO_LANG, or press t on the dashboard)",
+        help=(
+            "editor language: "
+            + ", ".join(c for c, _ in i18n.available())
+            + " (default en; or set KCAUTO_LANG, or press t on the dashboard)"
+            if i18n.SWITCHING_ENABLED
+            else argparse.SUPPRESS  # language switch disabled for now
+        ),
     )
     parser.add_argument(
         "--show-keys",
@@ -68,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         "(also remembered from the dashboard toggle)",
     )
     args = parser.parse_args(argv)
-    if args.lang and i18n.normalize(args.lang) is None:
+    if i18n.SWITCHING_ENABLED and args.lang and i18n.normalize(args.lang) is None:
         print(
             f"Unknown language: {args.lang} (available: {', '.join(c for c, _ in i18n.available())})",
             file=sys.stderr,
