@@ -1115,36 +1115,117 @@ BULK_EXPEDITION = (
     "@expedition.all_fleets"  # virtual row, does not correspond to any config key
 )
 
-# (display name, list written to every fleet). Add a line here to add a preset.
-EXPEDITION_PRESETS: tuple[tuple[str, list[str]], ...] = (
-    ("auto", ["auto"]),
-    ("overnight", ["overnight"]),
-)
+# Keyword presets (ExpeditionEnum.AUTO/ACTIVE/PASSIVE/OVERNIGHT). Their meaning depends on
+# "expedition.fleet_preset":
+#   "auto" -> written as the *string* keyword in every fleet (the bot resolves it itself)
+#   null   -> auto fleet is disabled, fleets 2/3/4 must be ints: the numbers from expedition_preset.json are written
+# Presets that are not keywords (e.g. "user") are always written as the numbers from the file.
+EXPEDITION_KEYWORDS = ("active", "passive", "overnight", "auto")
+EXPEDITION_FLEET_PRESET_KEY = "expedition.fleet_preset"
+EXPEDITION_PRESET_FILE = "expedition_preset.json"
 CUSTOM = "__custom__"
 CLEAR = "__clear__"
 
 
-def expedition_bulk_options() -> list[tuple[str, Any]]:
-    opts: list[tuple[str, Any]] = [(name, name) for name, _ in EXPEDITION_PRESETS]
+def expedition_auto_mode(values: Mapping[str, Any]) -> bool:
+    """True when expedition.fleet_preset is "auto" (keyword presets are written as strings)."""
+    return values.get(EXPEDITION_FLEET_PRESET_KEY) == "auto"
+
+
+def _valid_exp_item(x: Any) -> bool:
+    return not isinstance(x, bool) and isinstance(x, (str, int))
+
+
+def load_expedition_presets(
+    root: Path | str, auto_mode: bool = True
+) -> list[tuple[str, list[list[Any]]]]:
+    """Read data/expedition/expedition_preset.json (fallback template/data/expedition/).
+
+    File format: {"name": [[fleet 2 items], [fleet 3 items], [fleet 4 items]], ...}.
+    auto_mode=True: keyword presets become [keyword] in every fleet; the rest keep the file's numbers.
+    auto_mode=False: every preset keeps the file's numbers; presets containing a non-int item
+    (the "auto" keyword) are dropped because fleets 2/3/4 must be ints then.
+    Malformed entries and presets empty for every fleet are skipped ("clear all" covers those).
+    """
+    base = Path(root)
+    data: Any = None
+    for path in (
+        base / "data" / "expedition" / EXPEDITION_PRESET_FILE,
+        base / "template" / "data" / "expedition" / EXPEDITION_PRESET_FILE,
+    ):
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        break
+    out: list[tuple[str, list[list[Any]]]] = []
+    if isinstance(data, dict):
+        for name, body in data.items():
+            name = str(name)
+            if auto_mode and name in EXPEDITION_KEYWORDS:
+                out.append((name, [[name] for _ in EXPEDITION_FLEET_KEYS]))
+                continue
+            if not (
+                isinstance(body, list)
+                and len(body) == len(EXPEDITION_FLEET_KEYS)
+                and all(
+                    isinstance(f, list) and all(_valid_exp_item(i) for i in f)
+                    for f in body
+                )
+                and any(body)
+            ):
+                continue
+            if not auto_mode and any(isinstance(i, str) for f in body for i in f):
+                continue
+            out.append((name, [list(f) for f in body]))
+        return out
+    if auto_mode:  # no usable file: keywords only
+        return [(k, [[k] for _ in EXPEDITION_FLEET_KEYS]) for k in EXPEDITION_KEYWORDS]
+    return []
+
+
+def _preset_summary(fleets: Sequence[Sequence[Any]]) -> str:
+    if len({tuple(f) for f in fleets}) == 1 and len(fleets[0]) == 1 and isinstance(
+        fleets[0][0], str
+    ):
+        return t("all fleets")
+    return " | ".join(",".join(str(i) for i in f) if f else "-" for f in fleets)
+
+
+def expedition_bulk_options(
+    presets: Sequence[tuple[str, list[list[Any]]]] = (),
+) -> list[tuple[str, Any]]:
+    opts: list[tuple[str, Any]] = [
+        (f"{name}   ({_preset_summary(fleets)})", name) for name, fleets in presets
+    ]
     opts.append((t("custom list…   (same destinations for fleets 2/3/4)"), CUSTOM))
     opts.append((t("clear all   (no expedition)"), CLEAR))
     return opts
 
 
-def expedition_preset_items(name: str) -> list[str]:
-    for n, items in EXPEDITION_PRESETS:
+def expedition_preset_items(
+    name: str,
+    presets: Sequence[tuple[str, list[list[Any]]]] = (),
+) -> list[list[Any]]:
+    """Per-fleet lists (fleets 2, 3, 4) of the named preset; [] if unknown."""
+    for n, fleets in presets:
         if n == name:
-            return list(items)
+            return [list(f) for f in fleets]
     return []
 
 
-def expedition_common(values: Mapping[str, Any]) -> Optional[str]:
-    """When the three fleets have the same setting, return the matching preset name; otherwise None."""
-    lists = [values.get(k) for k in EXPEDITION_FLEET_KEYS]
-    if not all(isinstance(x, list) for x in lists) or any(x != lists[0] for x in lists):
+def expedition_common(
+    values: Mapping[str, Any],
+    presets: Sequence[tuple[str, list[list[Any]]]] = (),
+) -> Optional[str]:
+    """When the three fleets exactly match a preset, return its name; otherwise None."""
+    current = [values.get(k) for k in EXPEDITION_FLEET_KEYS]
+    if not all(isinstance(x, list) for x in current):
         return None
-    for name, items in EXPEDITION_PRESETS:
-        if lists[0] == items:
+    for name, fleets in presets:
+        if current == [list(f) for f in fleets]:
             return name
     return None
 

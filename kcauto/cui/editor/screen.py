@@ -1100,12 +1100,16 @@ class EditorScreen(Screen):
 
     # --- expeditions: set fleets 2/3/4 at once ------------------------------ #
     def _open_bulk(self) -> None:
-        current = M.expedition_common(self.store.as_dict())
+        values = self.store.as_dict()
+        self._exp_presets = M.load_expedition_presets(
+            self.project_root, M.expedition_auto_mode(values)
+        )
+        current = M.expedition_common(values, self._exp_presets)
         self.app.push_screen(
             ChoiceDialog(
                 t("All fleets 2 / 3 / 4"),
                 t("Set the expedition destinations of all three fleets at once."),
-                M.expedition_bulk_options(),
+                M.expedition_bulk_options(self._exp_presets),
                 current,
             ),
             self._bulk_chosen,
@@ -1122,16 +1126,21 @@ class EditorScreen(Screen):
             field = SCHEMA[M.EXPEDITION_FLEET_KEYS[0]]
             self.app.push_screen(ListDialog(field, items), self._bulk_custom)
         elif choice == M.CLEAR:
-            self._apply_bulk([])
+            self._apply_bulk([[], [], []])
         else:
-            self._apply_bulk(M.expedition_preset_items(choice))
+            self._apply_bulk(
+                M.expedition_preset_items(choice, getattr(self, "_exp_presets", ()))
+            )
 
     def _bulk_custom(self, result: Optional[Picked]) -> None:
         if result is not None:
-            self._apply_bulk(result.value)
+            self._apply_bulk([list(result.value) for _ in M.EXPEDITION_FLEET_KEYS])
 
-    def _apply_bulk(self, items: list) -> None:
-        for key in M.EXPEDITION_FLEET_KEYS:
+    def _apply_bulk(self, fleets: list[list]) -> None:
+        """fleets = one list per key of EXPEDITION_FLEET_KEYS (fleets 2, 3, 4)."""
+        if len(fleets) != len(M.EXPEDITION_FLEET_KEYS):
+            return
+        for key, items in zip(M.EXPEDITION_FLEET_KEYS, fleets):
             self.store.set(key, list(items))
 
     def _recipe_done(
