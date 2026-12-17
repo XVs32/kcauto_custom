@@ -9,6 +9,7 @@ from __future__ import annotations
 import mss
 import pyautogui
 import PyChromeDevTools
+import random
 from PIL import Image
 
 import api.api_listener as api_listener
@@ -148,11 +149,6 @@ class ChromeHookDriver(InteractionDriver):
             )
             return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
 
-    def _overlay(self, region, pad, **kwargs):
-        self.owner._draw_debug_visualization(
-            self.corners(region, pad), _debug_output(), **kwargs
-        )
-
 
 # ---------------------------------------------------------------------------
 # Direct control: real mouse through pyautogui
@@ -180,7 +176,11 @@ class DirectControlDriver(ChromeHookDriver):
     def scroll(self, region, x, y, pad, direction, amount):
         self.hover(region, x, y)
         # pyautogui: positive = up, negative = down
-        pyautogui.scroll(amount if self.wheel_delta(direction) < 0 else -amount)
+        step = 1 if self.wheel_delta(direction) < 0 else -1
+        
+        for _ in range(abs(amount)):
+            pyautogui.scroll(step)
+            self.owner.sleep(random.uniform(0.01, 0.025))
 
     def drag(self, start, start_pt, end, end_pt, pad):
         self.hover(start, *start_pt)
@@ -228,7 +228,7 @@ class ChromeCdpDriver(ChromeHookDriver):
         self.owner.sleep()
         for _ in range(amount):
             self._mouse("mouseWheel", region, x, y, deltaX=0, deltaY=delta_y)
-            self.owner.sleep()
+            self.owner.sleep(random.uniform(0.01, 0.025))
 
     def drag(self, start, start_pt, end, end_pt, pad):
         self._mouse("mouseMoved", start, *start_pt)
@@ -325,6 +325,7 @@ class PoiDriver(InteractionDriver):
 
     def click(self, region, x, y, pad):
         self._require_game_space(region)
+        self._overlay(region, pad)
         client = self._client()
         client.hover(x, y)
         self.owner.sleep()
@@ -334,13 +335,14 @@ class PoiDriver(InteractionDriver):
 
     def scroll(self, region, x, y, pad, direction, amount):
         self._require_game_space(region)
+        self._overlay(region, pad, border_color=(0, 0, 255), action=ActionEnum.SCROLL)
         client = self._client()
         delta_y = self.wheel_delta(direction)
         client.hover(x, y)
         self.owner.sleep()
         for _ in range(amount):
             client.scroll(x, y, delta_y)
-            self.owner.sleep()
+            self.owner.sleep(random.uniform(0.01, 0.025))
         region._captured = None
 
     def drag(self, start, start_pt, end, end_pt, pad):

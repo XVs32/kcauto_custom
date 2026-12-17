@@ -486,8 +486,10 @@ class CombatCore(CoreBase):
                     self.map_data.nodes[next_node].select()
             elif node_type == self.NODE_TYPE_NOTHING:
                 Log.log_debug_1(f"Node type nothing {self.current_node.name}.")
+                self._update_last_node()
             elif node_type == self.NODE_TYPE_END:
                 Log.log_debug_1(f"Node type end {self.current_node.name}.")
+                self._update_last_node()
                 conducting_sortie = False
 
             self.gimmick_judge(node_type=node_type)
@@ -789,10 +791,14 @@ class CombatCore(CoreBase):
 
         if "api_win_rank" in data:
             self.last_battle[self.RANKENUM] = SortieRankEnum[data["api_win_rank"]]
-            self.last_battle[self.MAP_NODE] = self.current_node
+            self._update_last_node()
             Log.log_msg(
                 f"Battle rank in node {self.current_node}: {self.last_battle[self.RANKENUM].in_str}"
             )
+
+    def _update_last_node(self):
+        self.last_battle[self.MAP_NODE] = self.current_node
+        Log.log_debug_1(f"Last node updated to {self.current_node}")
 
     def _calculate_hps(self, new_hps, data):
         for phase in self.API_COMBAT_PHASES_TYPE1:
