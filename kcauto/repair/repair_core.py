@@ -23,6 +23,7 @@ from util.logger import Log
 class RepairCore(object):
     complete_times = []
     ships_under_repair = []
+    repair_end_times = {}
     docks_count = 0
     docks_available_count = 0
     current_repair_list_page = 1
@@ -89,16 +90,17 @@ class RepairCore(object):
         self.docks_available_count = 0
         self.complete_times = []
         self.ships_under_repair = []
+        self.repair_end_times = {}
         for dock_data in data:
             if dock_data["api_state"] > -1:
                 self.docks_count += 1
             if dock_data["api_state"] == 0:
                 self.docks_available_count += 1
             if dock_data["api_state"] == 1:
-                self.complete_times.append(
-                    KCTime.convert_epoch(dock_data["api_complete_time"])
-                )
+                complete_time = KCTime.convert_epoch(dock_data["api_complete_time"])
+                self.complete_times.append(complete_time)
                 self.ships_under_repair.append(dock_data["api_ship_id"])
+                self.repair_end_times[dock_data["api_ship_id"]] = complete_time
 
     def repair_ships(self):
         repair_list = self._local_ships_sorted_by_repair
@@ -193,6 +195,140 @@ class RepairCore(object):
                 kca_u.kca.sleep(0.5)
                 break
 
+    def bucket_fleet_under_repair(self, ship_ids=None):
+        """
+        Use buckets on ships that are already being repaired in a dock, so the
+        fleet can sortie right away.
+
+        Only ships that qualify get a bucket (eligible ship, damage >=
+        repair_limit, remaining time over the repair time limit, bucket stock
+        over the threshold). Other ships in the docks, such as passive repair
+        ones, are left alone: the dock of each target is found from the order
+        of the docks, and nothing is clicked if the bucket buttons on screen
+        do not match the docks in use.
+
+        Args:
+            ship_ids (iterable of int, optional): production ids of the ships
+                that may be bucketed, defaults to the current combat fleet ships
+
+        Returns:
+            bool: True if at least one bucket was used
+        """
+        if ship_ids is None:
+            ship_ids = [ship.production_id for ship in flt.fleets.combat_ships]
+        eligible_ids = set(ship_ids)
+
+        if not self._bucket_threshold():
+            Log.log_msg(
+                f"Not using bucket: stock {sts.stats.rsc.bucket} is not above "
+                f"the threshold {cfg.config.combat.repair_bucket_threshold}."
+            )
+            return False
+
+        docked_ships = [
+            ship
+            for ship in shp.ships.ship_pool.values()
+            if ship.production_id in self.ships_under_repair
+        ]
+        if len(docked_ships) == 0:
+            Log.log_msg("Not using bucket: no ship found in the repair docks.")
+            return False
+
+        repair_timelimit = timedelta(
+            hours=cfg.config.combat.repair_timelimit_hours,
+            minutes=cfg.config.combat.repair_timelimit_minutes,
+        )
+        targets = []
+        for ship in docked_ships:
+            remaining = self._remaining_repair_time(ship)
+            if ship.production_id not in eligible_ids:
+                continue  # e.g. a passive repair ship, leave it alone
+            if ship.damage < cfg.config.combat.repair_limit:
+                reason = (
+                    f"damage {ship.damage.display_name} is below the repair limit "
+                    f"{cfg.config.combat.repair_limit.display_name}"
+                )
+            elif not self._ship_needs_bucket(ship, remaining):
+                reason = (
+                    f"{KCTime.timedelta_to_str(remaining)} left is within the "
+                    f"repair time limit {KCTime.timedelta_to_str(repair_timelimit)}"
+                )
+            else:
+                targets.append(ship)
+                continue
+            Log.log_msg(f"Not using bucket on {ship.name}: {reason}.")
+
+        if len(targets) == 0:
+            Log.log_msg("Not using bucket: no ship in the docks qualifies.")
+            return False
+
+        self.goto()
+        # production ids of the ships in the docks, in dock order (top to
+        # bottom on screen), kept up to date as docks are emptied
+        occupied_docks = list(self.ships_under_repair)
+        buckets_left = sts.stats.rsc.bucket
+        used = 0
+        for ship in targets:
+            if buckets_left <= cfg.config.combat.repair_bucket_threshold:
+                Log.log_debug_1("Bucket threshold reached, stop using buckets.")
+                break
+            dock_idx = occupied_docks.index(ship.production_id)
+            Log.log_msg(
+                f"Using bucket on {ship.name} under repair "
+                f"({KCTime.timedelta_to_str(self._remaining_repair_time(ship))} left)."
+            )
+            if not self._use_bucket_on_dock(dock_idx, len(occupied_docks)):
+                break
+            occupied_docks.pop(dock_idx)
+            ship.repair()
+            buckets_left -= 1
+            used += 1
+            sts.stats.repair.buckets_used += 1
+
+        if used > 0:
+            kca_u.kca.wait("left", "nav|side_menu_home.png")
+            kca_u.kca.sleep(0.5)
+        return used > 0
+
+    @staticmethod
+    def _match_top(match):
+        """Vertical position of an image match, None if it cannot be read."""
+        for attr in ("y", "top"):
+            value = getattr(match, attr, None)
+            if isinstance(value, (int, float)):
+                return value
+        return None
+
+    def _use_bucket_on_dock(self, dock_idx, occupied_count):
+        """
+        Click the bucket button of one dock, then confirm.
+
+        Args:
+            dock_idx (int): position of the dock among the docks in use, from
+                the top of the screen, starting at 0
+            occupied_count (int): how many docks are in use right now
+        """
+        kca_u.kca.r["top"].hover()
+        buttons = kca_u.kca.find_all("left", "repair|use_bucket.png")
+        tops = [self._match_top(button) for button in buttons]
+        if None not in tops:
+            buttons = [button for _, button in sorted(zip(tops, buttons), key=lambda x: x[0])]
+
+        if len(buttons) != occupied_count:
+            Log.log_warn(
+                f"Found {len(buttons)} bucket buttons but {occupied_count} docks "
+                "are in use, not clicking to avoid using a bucket on the wrong ship."
+            )
+            return False
+
+        kca_u.kca.click(buttons[dock_idx])
+        kca_u.kca.r["top"].hover()
+        kca_u.kca.wait_and_click("lower", "repair|repair_confirm_2.png")
+        kca_u.kca.r["top"].hover()
+        api.api.update_from_api({KCSAPIEnum.REPAIR_DOCKS}, timeout=5)
+        kca_u.kca.sleep(1)
+        return True
+
     def _select_idx_and_ship(self, idx_of_combat_ships, idx_of_passive_ships):
         if len(idx_of_combat_ships) > 0:
             idx = list(idx_of_combat_ships.keys())[0]
@@ -264,14 +400,26 @@ class RepairCore(object):
             sts.stats.repair.passive_repairs_done += 1
         return status
 
-    def _ship_needs_bucket(self, ship):
+    def _ship_needs_bucket(self, ship, repair_time=None):
         repair_timelimit = timedelta(
             hours=cfg.config.combat.repair_timelimit_hours,
             minutes=cfg.config.combat.repair_timelimit_minutes,
         )
-        if ship.repair_time_delta > repair_timelimit:
+        if repair_time is None:
+            repair_time = ship.repair_time_delta
+        if repair_time > repair_timelimit:
             return True
         return False
+
+    def _remaining_repair_time(self, ship):
+        """
+        Time left on a ship that is already in a repair dock.
+        Falls back to the ship's full repair time if the dock data is missing.
+        """
+        end_time = self.repair_end_times.get(ship.production_id)
+        if end_time is None:
+            return ship.repair_time_delta
+        return max(end_time - datetime.now(), timedelta(0))
 
     def _bucket_threshold(self):
         if sts.stats.rsc.bucket > cfg.config.combat.repair_bucket_threshold:

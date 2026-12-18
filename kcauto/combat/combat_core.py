@@ -223,7 +223,11 @@ class CombatCore(CoreBase):
         for fleet in flt.fleets.combat_fleets:
             if fleet.under_repair:
                 Log.log_warn("Combat fleet is under repair.")
-                self.set_next_sortie_time(rep.repair.soonest_complete_time)
+                if rep.repair.bucket_fleet_under_repair():
+                    Log.log_msg("Used buckets on fleet under repair.")
+                    self.set_next_sortie_time(override=True)
+                else:
+                    self.set_next_sortie_time(rep.repair.soonest_complete_time)
                 return False
             if fleet.needs_repair:
                 Log.log_warn("Combat fleet needs repair.")

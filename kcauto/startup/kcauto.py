@@ -40,6 +40,11 @@ class Kcauto(object):
 
     skip_one_repair = False
 
+    FLEETSWITCH_OK = 0
+    FLEETSWITCH_FAILED = -1
+    # target ships are in the repair docks, try again once they are repaired
+    FLEETSWITCH_POSTPONED = 1
+
     def __init__(self):
         atexit.register(kca_u.kca.save_screenshots)
         atexit.register(kca_u.kca.close)
@@ -390,7 +395,10 @@ class Kcauto(object):
                     f"{cfg.config.combat.sortie_map.value} combat config not found, use default combat config instead."
                 )
 
-        if self._run_fleetswitch_logic("combat") != 0:
+        fleetswitch_status = self._run_fleetswitch_logic("combat")
+        if fleetswitch_status == self.FLEETSWITCH_POSTPONED:
+            return False
+        if fleetswitch_status != self.FLEETSWITCH_OK:
             com.combat.enabled = False
             Log.log_error("Failed to configure sortie fleet. Disabling combat module.")
             return False
@@ -535,6 +543,43 @@ class Kcauto(object):
             pvp.pvp.enabled = pvp_temp
             Log.enabled = log_temp
 
+    def _target_ships_under_repair(self, target):
+        """The ships of the planned fleets that are in a repair dock."""
+        return [
+            ship
+            for fleet in target
+            for ship in fleet.ships
+            if ship.production_id in rep.repair.ships_under_repair
+        ]
+
+    def _postpone_fleetswitch_for_repair(self, docked_ships):
+        """
+        Planned ships are being repaired, so their equipment cannot be changed.
+        Use buckets if allowed, otherwise wait for the repair, then try again
+        instead of failing the fleet switch.
+        """
+        Log.log_warn(
+            "Ships under repair in the fleet plan: "
+            + ", ".join(ship.name for ship in docked_ships)
+        )
+
+        if rep.repair.bucket_fleet_under_repair(
+            ship_ids=[ship.production_id for ship in docked_ships]
+        ):
+            Log.log_msg("Used buckets on planned ships, retrying fleet switch.")
+            com.combat.set_next_sortie_time(override=True)
+        else:
+            end_times = [
+                rep.repair.repair_end_times[ship.production_id]
+                for ship in docked_ships
+                if ship.production_id in rep.repair.repair_end_times
+            ]
+            wait_until = max(end_times) if end_times else rep.repair.soonest_complete_time
+            Log.log_warn("Waiting for the repair before switching fleet.")
+            com.combat.set_next_sortie_time(wait_until, override=True)
+
+        self.handle_back_to_home(True)
+
     def _run_fleetswitch_logic(self, context):
 
         retry_times = 2
@@ -550,6 +595,13 @@ class Kcauto(object):
             if target is None:  # fleet switching is disabled for this context
                 self.handle_back_to_home(True)
                 return 0
+
+            if context == "combat" and isinstance(target, list):
+                # ships in a repair dock cannot be moved or have their equipment changed
+                docked_ships = self._target_ships_under_repair(target)
+                if docked_ships:
+                    self._postpone_fleetswitch_for_repair(docked_ships)
+                    return self.FLEETSWITCH_POSTPONED
 
             if not fsw.fleet_switcher.apply(target):
                 Log.log_error(f"Failed to switch ships for {context}.")
