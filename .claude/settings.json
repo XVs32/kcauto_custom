@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python3 -m ruff format *)",
+      "Bash(.venv/bin/python3 -m ruff check *)",
+      "Bash(.venv/bin/python3 -m py_compile *)",
+      "Bash(.venv/bin/python3 -m json.tool *)",
+      "Bash(python kcauto --help)",
+      "Bash(python3 kcauto --help)",
+      "Bash(.venv/bin/python3 kcauto --help)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git check-ignore *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh issue view *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_kcauto.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
