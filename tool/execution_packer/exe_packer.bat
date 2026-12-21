@@ -12,17 +12,43 @@ set "ROOT_PATH=..\..\"
 
 
 
-:: 啟動虛擬環境
+:: 有 .venv 就啟動虛擬環境，沒有就使用 PATH 上的 python (例如沒有 venv 的打包用 VM)
 
-if not exist "%VENV_PATH%\Scripts\activate.bat" (
+set "USE_VENV="
 
-    echo Error: %VENV_PATH%\Scripts\activate.bat not found
+if exist "%VENV_PATH%\Scripts\activate.bat" (
+
+    echo Using virtual environment: %VENV_PATH%
+
+    call "%VENV_PATH%\Scripts\activate.bat"
+
+    set "USE_VENV=1"
+
+) else (
+
+    echo No virtual environment at %VENV_PATH%, using python on PATH
+
+)
+
+
+
+:: 確認 python 與 PyInstaller 可用
+
+python -m PyInstaller --version >nul 2>&1
+
+if errorlevel 1 (
+
+    echo Error: "python -m PyInstaller" does not work.
+
+    echo        Install the requirements first: python -m pip install -r ..\..\requirements.txt
+
+    if defined USE_VENV call "%VENV_PATH%\Scripts\deactivate.bat"
 
     exit /b 1
 
 )
 
-call "%VENV_PATH%\Scripts\activate.bat"
+for /f "delims=" %%i in ('python -c "import sys; print(sys.executable)"') do echo Python: %%i
 
 
 
@@ -52,7 +78,7 @@ if errorlevel 1 (
 
     echo Error: PyInstaller failed for kcauto_custom
 
-    call "%VENV_PATH%\Scripts\deactivate.bat"
+    if defined USE_VENV call "%VENV_PATH%\Scripts\deactivate.bat"
 
     exit /b 1
 
@@ -81,7 +107,7 @@ if errorlevel 1 (
 
     echo Error: PyInstaller failed for kcauto_cui
 
-    call "%VENV_PATH%\Scripts\deactivate.bat"
+    if defined USE_VENV call "%VENV_PATH%\Scripts\deactivate.bat"
 
     exit /b 1
 
@@ -108,7 +134,7 @@ del .\kcauto_cui.spec
 
 :: 停用虛擬環境
 
-call "%VENV_PATH%\Scripts\deactivate.bat"
+if defined USE_VENV call "%VENV_PATH%\Scripts\deactivate.bat"
 
 
 
