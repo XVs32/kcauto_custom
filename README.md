@@ -10,7 +10,7 @@ Executable file is provided for those don't want to build their own python env.
 User can setup their fleet and equipment configuration in [Noro6](https://noro6.github.io/kc-web/#/aircalc), then excute the plan with kcauto_custom.  
 This tool is designed to help users automate repetitive tasks such as Expedition, Combat, PvP, Repair & Resupply, ultimately saving time and improving efficiency. 
 
-<img width="923" height="661" alt="kcauto_custom_overview" src="https://github.com/user-attachments/assets/9b6a3e2f-f623-4793-9394-c3dafe0bf75a" />
+<img width="926" height="659" alt="image" src="https://github.com/user-attachments/assets/88339ba3-19f4-4bd9-8045-4807897ed7e5" />
 
 ---
 
