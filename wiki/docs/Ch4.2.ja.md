@@ -90,7 +90,6 @@ _一人の百歩より、百人の一歩。_
 
 上記のファイルを配置すると、工場パネルの左側にプリセットが表示されます。選択するだけで対応するレシピが適用されます。
 
-<img width="359" height="145" alt="image" src="https://github.com/user-attachments/assets/99faad4d-c784-4d91-b96d-b6b53926da19" />
-<img width="360" height="149" alt="image" src="https://github.com/user-attachments/assets/8a6152f6-72fe-49cf-a123-2b68145a7d63" />
+![factory](assets/card_factory_recipe_overview.png)
 
 ***レシピプリセットの適用例***

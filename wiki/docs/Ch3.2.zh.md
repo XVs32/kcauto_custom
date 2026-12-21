@@ -69,7 +69,7 @@ _利器在手，心術不正。_
 ## 艦娘分配 (Ship assign)
 你可以透過選擇 `auto` 來啟用自動艦娘分配。
 
-![螢幕擷取畫面 2023-07-18 194649](https://github.com/XVs32/kcauto_custom/assets/16824564/bd1a9f45-191d-41b4-9b4e-819417b3534e)
+![遠征卡片使用 auto 艦隊](assets/card_expedition_auto_fleet.png)
 
 這已經不再是早期版本的 `expedition mode: auto` 了。  
 現在的 `expedition mode: auto` 能夠：

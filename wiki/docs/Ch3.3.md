@@ -48,4 +48,4 @@ For example, `Cm2-pvp` is the config made for quest `Cm2`,
 After finishing all config you need,  
 you can use this from kcauto_cui.  
 
-<img width="489" height="260" alt="image" src="https://github.com/user-attachments/assets/6cbe212a-8668-4578-b0a6-e5317e328a37" />
+![card pvp use auto fleet](assets/card_pvp_auto_fleet.png)

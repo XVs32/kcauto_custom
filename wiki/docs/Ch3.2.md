@@ -70,7 +70,7 @@ The general idea is the same as sortie noro6 config in [Ch3.1](../Ch3.1#put-toge
 ## Ship assign
 You can enable ship assign by selecting `auto`.
 
-![螢幕擷取畫面 2023-07-18 194649](https://github.com/XVs32/kcauto_custom/assets/16824564/bd1a9f45-191d-41b4-9b4e-819417b3534e)
+![card expedition use auto fleet](assets/card_expedition_auto_fleet.png)
 
 It's been a while but this is not an early version of `expedition mode: auto` anymore. 
 `expedition mode: auto` now :

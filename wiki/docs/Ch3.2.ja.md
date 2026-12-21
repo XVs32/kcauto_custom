@@ -65,7 +65,7 @@ _人類は、あらゆる間違った理由のために、あらゆる正しい�
 
 `auto` を選択することで、艦娘の割り当てを有効にできます。
 
-![螢幕擷取畫面 2023-07-18 194649](https://github.com/XVs32/kcauto_custom/assets/16824564/bd1a9f45-191d-41b4-9b4e-819417b3534e)
+![遠征カードで auto 艦隊を使用](assets/card_expedition_auto_fleet.png)
 
 `expedition mode: auto` は、もはや初期バージョンではありません。現在は以下の機能に対応しています：
 

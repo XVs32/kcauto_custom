@@ -92,7 +92,6 @@ _規模化的關鍵在於『標準化』，而非『追求完美』。_
 當你設定好上述檔案後，預設選項就會出現在工廠控制面板的左側。  
 只需直接點選即可自動套用對應的配方。 
 
-<img width="359" height="145" alt="image" src="https://github.com/user-attachments/assets/99faad4d-c784-4d91-b96d-b6b53926da19" />
-<img width="360" height="149" alt="image" src="https://github.com/user-attachments/assets/8a6152f6-72fe-49cf-a123-2b68145a7d63" />
+![factory](assets/card_factory_recipe_overview.png)
 
 ***套用配方預設之範例***

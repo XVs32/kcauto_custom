@@ -55,12 +55,16 @@ Noro6 の設定ファイルを準備するには 3 つのステップがあり�
 
 [Export to Noro6] をクリックします。
 
+* 繰り返しになりますが、このプラグインは本家の Noro6 には出力しません。  
+代わりに [XVs32's edition Noro6](https://xvs32.github.io/kc-web/#/) に出力します。
+
+
 <img width="339" height="117" alt="image" src="https://github.com/user-attachments/assets/3e465fc7-b8db-4f6b-ada5-6c3e19c7422a" />
 
 ![image](https://github.com/user-attachments/assets/ee4eff82-e3bf-448a-be37-1605dc388a6f)
 ***自動的に Noro6 へ切り替わります！***
 
-次に [Setting] をクリックし、`configs/noro6/noro6_template` にあるチュートリアルをインポートします。  
+次に [Setting] をクリックし、`configs/noro6/noro6_tutorial` にあるチュートリアルをインポートします。  
 ![Screenshot from 2024-10-31 01-44-44](https://github.com/user-attachments/assets/48e0a662-bc35-46bf-b0cb-0b5a475dc0f1)  
 
 
@@ -106,7 +110,8 @@ Noro6 の設定ファイルを準備するには 3 つのステップがあり�
 
 `B-1-1` の設定が完了したら、`kcauto_cui` から自動艦隊機能を使用できます。
 
-<img width="543" height="351" alt="image" src="https://github.com/user-attachments/assets/0b1b5822-1ab8-46ee-95b6-3f829aaab646" />
+![自動出撃艦隊](assets/card_combat_auto_fleet.png)
+![自動出撃艦隊 1-1](assets/dashboard_combat_auto_fleet_1_1.png)
 
 　　　　***それでは、試してみましょう！***
 
@@ -145,6 +150,7 @@ Noro6 の設定ファイルを準備するには 3 つのステップがあり�
 
 必要なすべての設定が完了したら、`kcauto_cui` で自動モードを使用できます。
 
-![image](https://user-images.githubusercontent.com/16824564/236405886-2115dcdd-35b7-4d0c-8e09-71c09bc51595.png)
+![image](assets/card_combat_mode_auto.png)
+![image](assets/dashboard_combat_mode_auto.png)
 
 ---

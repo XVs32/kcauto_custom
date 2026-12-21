@@ -8,26 +8,46 @@ _道具は使いよう。_
 
 `Factory module` を有効にする前に設定が必要であることをユーザーに認識してもらうため、工廠モジュールは **デフォルトで無効** になっています。
 
-設定ファイル（CUI ユーザーの場合は `configs/config_cui.json`）を編集し、`factory.enabled` を `true` に変更することで有効にできます。  
-**これを行う前に CUI パネルを閉じてください。そうしないと CUI が更新を認識できない場合があります。**
+factory カードのスイッチで有効にできます。
 
-```json
-    "factory.enabled": true,
-```
+![ON/OFF スイッチ付きの Factory カード](assets/card_factory.png)
 
 ***Factory module を有効にする***
 
 ---
 
-## 工場パネル
+## 工場レシピ (Factory recipe)
 
-工場パネルは、ホーム画面で `"` キー（`Shift` + `'`）を押すと開きます。  
-ここでは、建造と開発のレシピ、および秘書艦を設定できます。  
-もう一度 `"` キーを押すと閉じます。
+建造（`build`）と開発（`develop`）それぞれについて、レシピと秘書艦を設定できます。
 
-<img width="360" height="146" alt="image" src="https://github.com/user-attachments/assets/f0ebc274-7523-4655-97f3-a501cec4b9f5" />
+![Factory 編集画面](assets/card_factory_editor.png)
+
+---
+
+## レシピの設定 (Setting the recipe)
+
+`construction recipe`（または `develop recipe`）を選択して `Enter` を押します。
+
+![レシピダイアログ](assets/card_factory_recipe.png)
+
+* `矢印キー`：資源（fuel / ammo / steel / bauxite）を選択し、`Enter` で編集
+* 数値の編集中：`←` `→` で桁を移動、`↑` `↓` でスクロール、`Enter` で確定、`Esc` で元に戻す
+* 最後に `OK` を選択して適用（`Esc` でキャンセル）
 
 ***リソースの投入量を決定する***
+
+### レシピプリセット (Recipe presets)
+
+レシピのプリセットはホイールの隣に一覧表示されます。  
+`←` / `↑` で一覧に移動し、`Enter` でプリセットを適用します。  
+プリセットは 4 つの数値を設定し、秘書艦の指定があれば、秘書艦も一緒に設定されます。
+
+![レシピプリセット](assets/card_factory_presets.png)
+
+プリセットは `data/factory/construct_recipe_preset.json` と  
+`data/factory/develop_recipe_preset.json` から読み込まれます。  
+
+詳細は Ch4 を参照してください。
 
 ---
 
@@ -44,8 +64,11 @@ _道具は使いよう。_
 
 この例では、五月雨の製造番号は ```1``` です。これで秘書艦を設定できます。
 
-<img width="439" height="134" alt="image" src="https://github.com/user-attachments/assets/b4ea5779-c20b-4b91-85c4-5610778244e7" />
-<img width="439" height="134" alt="image" src="https://github.com/user-attachments/assets/ee91682a-4ed0-49a9-9a07-5f63c5ecabc5" />
+`construction secretary`（または `develop secretary`）を選択して `Enter` を押し、  
+一覧の一番下にある `Production ID…` を選んで、ホイールで ID を入力します。
+
+![秘書艦ダイアログ](assets/card_factory_secretary.png)
+![秘書艦ダイアログ：Production ID](assets/card_factory_secretary_id.png)
 
 ***秘書艦を指定する***
 
@@ -53,9 +76,9 @@ _道具は使いよう。_
 
 ## 艦種による秘書艦の選択
 
-ID を使用する以外に、艦種で秘書艦を割り当てることもできます。
+ID を使用する以外に、艦種で秘書艦を割り当てることもできます。一覧から 1 つ選択してください（`DE`、`DD`、`CL` … `AO`）。
 
-<img width="440" height="120" alt="image" src="https://github.com/user-attachments/assets/1e90613a-b7be-4f6b-89ff-0b54e917e854" />
+![秘書艦ダイアログ：艦種一覧](assets/card_factory_secretary_type.png)
 
 ---
 
@@ -63,8 +86,8 @@ ID を使用する以外に、艦種で秘書艦を割り当てることもで�
 
 秘書艦 ID を `0` に設定すると、`kcauto_custom` は建造や開発を実行する前に秘書艦を切り替えません。
 
-<img width="358" height="146" alt="image" src="https://github.com/user-attachments/assets/49628fd4-e7d7-45d2-9d83-abfaaad1a7fc" />
+![秘書艦を 0 に設定](assets/card_factory_secretary_disable.png)
 
 ***特定の秘書艦への切り替えを行わない***
 
-もう一度 `"` キーを押すと閉じます。
+---

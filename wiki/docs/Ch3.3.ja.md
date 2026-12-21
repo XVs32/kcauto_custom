@@ -43,4 +43,4 @@ _型があっての型破り、型が無ければ型無し。_
 
 必要な設定を完了したら、`kcauto_cui` で自動モードを使用できます。
 
-<img width="489" height="260" alt="image" src="https://github.com/user-attachments/assets/6cbe212a-8668-4578-b0a6-e5317e328a37" />
+![PvP カードで auto 艦隊を使用](assets/card_pvp_auto_fleet.png)
