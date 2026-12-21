@@ -1,4 +1,0 @@
-# Placeholder so this folder exists in a fresh clone.
-# The release packers bundle it into kcauto_cui (--add-data .../cui/locales), and
-# PyInstaller fails if the folder is missing. Locale JSON files go next to this file;
-# with none present the CUI falls back to English (see cui/i18n.py).
