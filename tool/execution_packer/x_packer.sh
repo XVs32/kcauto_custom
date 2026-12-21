@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 VENV_PATH="../../.venv"
 BIN_PATH="../../bin"
@@ -13,18 +14,17 @@ fi
 # Activate the virtual environment
 source "${VENV_PATH}/bin/activate"
 
-# Get the site-packages path from the virtual environment
-PYTHON_SITE_PACKAGE=$(python -c "import site; print(site.getsitepackages()[0])")
-echo "Python site-packages: $PYTHON_SITE_PACKAGE"
+# Start from an empty bin/ so outputs of older builds (e.g. bin/kcauto_custom/__main__/)
+# are never shipped again
+rm -rf "${BIN_PATH}"
 
 # ---------------------------------------------------------
 # 1. Build core executable (placed in bin/)
 # ---------------------------------------------------------
 SRC_CUSTOM="../../kcauto/__main__.py"
-rm -rf "${BIN_PATH}/kcauto_custom"
 
 echo "Building Core: kcauto_custom..."
-python -m PyInstaller -D --clean $SRC_CUSTOM -p ../../kcauto/ -p $PYTHON_SITE_PACKAGE --distpath $BIN_PATH --name "kcauto_custom"
+python -m PyInstaller -D --clean $SRC_CUSTOM -p ../../kcauto/ --distpath $BIN_PATH --name "kcauto_custom"
  
 # Create a soft link in ../kcauto pointing to the built kcauto_custom
 TARGET_LINK="../../kcauto_custom"
@@ -46,7 +46,7 @@ rm -f "${ROOT_PATH}kcauto_cui"
 
 echo "Building Launcher: kcauto_cui..."
 # theme.tcss and locales/*.json are read relative to the cui package, so they go to the "cui" folder inside the bundle
-python -m PyInstaller -F --clean $SRC_CUI -p ../../kcauto/ -p $PYTHON_SITE_PACKAGE --distpath $ROOT_PATH --name "kcauto_cui" \
+python -m PyInstaller -F --clean $SRC_CUI -p ../../kcauto/ --distpath $ROOT_PATH --name "kcauto_cui" \
 	--add-data "../../kcauto/cui/theme.tcss:cui" \
 	--add-data "../../kcauto/cui/locales:cui/locales" \
 	--collect-all textual
@@ -57,7 +57,7 @@ python -m PyInstaller -F --clean $SRC_CUI -p ../../kcauto/ -p $PYTHON_SITE_PACKA
 echo "Cleaning up temporary files..."
 rm -rf ./dist
 rm -rf ./build
-rm -f ./__main__.spec
+rm -f ./kcauto_custom.spec
 rm -f ./kcauto_cui.spec
 
 # Deactivate the virtual environment

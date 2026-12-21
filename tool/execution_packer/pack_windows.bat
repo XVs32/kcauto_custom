@@ -33,6 +33,10 @@ if not exist "exe_packer.bat" (
     exit /b 1
 )
 call exe_packer.bat
+if errorlevel 1 (
+    echo Error: exe_packer.bat failed
+    exit /b 1
+)
 
 :: ---------------------------------------------------------
 :: Step 2: Remove development-only files and folders
@@ -43,11 +47,22 @@ cd /d "%ROOT_DIR%"
 
 if exist ".git"              rmdir /s /q ".git"
 if exist ".github"           rmdir /s /q ".github"
+if exist ".githooks"         rmdir /s /q ".githooks"
+if exist ".claude"           rmdir /s /q ".claude"
 if exist ".venv"             rmdir /s /q ".venv"
 if exist "crash_screenshots" rmdir /s /q "crash_screenshots"
 if exist "kcauto"            rmdir /s /q "kcauto"
 if exist "reference"         rmdir /s /q "reference"
+if exist "wiki"              rmdir /s /q "wiki"
 if exist ".gitignore"        del /f /q ".gitignore"
+if exist ".gitattributes"    del /f /q ".gitattributes"
+if exist "AGENTS.md"         del /f /q "AGENTS.md"
+if exist "CLAUDE.md"         del /f /q "CLAUDE.md"
+
+:: Keep only tool\execution_packer: this script is still running from there, and
+:: cmd.exe re-reads a batch file while running it. The other tools are developer-only.
+for /d %%D in ("tool\*") do if /i not "%%~nxD"=="execution_packer" rmdir /s /q "%%D"
+for %%F in ("tool\*") do del /f /q "%%F"
 
 :: ---------------------------------------------------------
 :: Step 3: Create zip archive of the whole folder
