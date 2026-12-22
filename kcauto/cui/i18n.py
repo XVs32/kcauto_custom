@@ -25,6 +25,10 @@ from typing import Any, Optional
 from . import prefs
 
 DEFAULT = "en"
+# The language switch is switched off for now: the dashboard key, the --lang option, KCAUTO_LANG and the saved
+# preference are all ignored and the editor always uses English. Set to True to bring them back; the rest of
+# this module (available / set_language / save_pref / locales) is kept as the interface for that.
+SWITCHING_ENABLED = False
 LOCALE_DIR = Path(__file__).resolve().parent / "locales"
 PREF_FILE = prefs.PREF_FILE
 ENV_VAR = "KCAUTO_LANG"
@@ -154,7 +158,13 @@ def save_pref(code: str, root: Path | str = ".") -> bool:
 
 
 def init(cli_lang: Optional[str] = None, root: Path | str = ".") -> str:
-    """Decide the language at startup: --lang > KCAUTO_LANG > preference file > en. Returns the code finally used."""
+    """Decide the language at startup: --lang > KCAUTO_LANG > preference file > en. Returns the code finally used.
+
+    While SWITCHING_ENABLED is False nothing is consulted and the result is always English.
+    """
+    if not SWITCHING_ENABLED:
+        set_language(DEFAULT)
+        return _current
     for candidate in (cli_lang, os.environ.get(ENV_VAR), load_pref(root)):
         if candidate and set_language(candidate):
             return _current

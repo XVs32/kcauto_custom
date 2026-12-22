@@ -11,7 +11,7 @@ Keys
     enter         open the editor; on the log (or a click on a focused log): forward Enter if kcauto is
                   waiting, otherwise apply = confirm, save the config, then (re)start kcauto
     l             focus the log (not shown in the hint bar); when the log is hidden, show it full screen
-    d             toggle debug output     t  language
+    d             toggle debug output
     esc           leave the log / full-screen log
     q             quit (offers: save and quit / discard / cancel)
 """
@@ -227,8 +227,17 @@ class KcautoCui(App):
         Binding(_KEYS.binding_key("quit"), "request_quit", "Quit"),
         Binding(_KEYS.binding_key("pause"), "toggle_pause", "Pause"),
         Binding(_KEYS.binding_key("log"), "focus_log", "Log"),
-        Binding(
-            _KEYS.binding_key("language"), "choose_language", "Language", show=False
+        *(
+            [
+                Binding(
+                    _KEYS.binding_key("language"),
+                    "choose_language",
+                    "Language",
+                    show=False,
+                )
+            ]
+            if i18n.SWITCHING_ENABLED
+            else []  # language switch disabled for now (see i18n.SWITCHING_ENABLED)
         ),
         Binding("escape", "leave_log", "Back", show=False),
         Binding(_KEYS.binding_key("toggle"), "toggle_focused", "Toggle", show=False),
@@ -550,7 +559,7 @@ class KcautoCui(App):
             self._edit(card.spec)
 
     def action_choose_language(self) -> None:
-        if self._modal_open():
+        if not i18n.SWITCHING_ENABLED or self._modal_open():
             return
         options = [(f"{name}  ({code})", code) for code, name in i18n.available()]
         self.push_screen(
