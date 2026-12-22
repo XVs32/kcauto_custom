@@ -83,4 +83,6 @@ echo ======================================================
 echo Pack Complete!
 echo  - %PARENT_DIR%\%FOLDER_NAME%.zip
 echo ======================================================
-pause
+:: GitHub Actions sets CI=true; do not wait for a key press there
+if not defined CI pause
+exit /b 0
