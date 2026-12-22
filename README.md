@@ -1,16 +1,16 @@
 # kcauto_custom
 
-### ***Latest download(2026/10/30)*** [***here***](https://github.com/XVs32/kcauto_custom/releases/tag/v4.0.0) 
+### ***Latest download(2026/12/22)*** [***here***](https://github.com/XVs32/kcauto_custom/releases/tag/v4.1.0) 
 
 ***Warnning*** : Althought kcauto_custom could theoretically run on Windows, it was originally made for Linux, I might or might not fix any compatibility issues.
 
-**[kcauto_custom](https://github.com/XVs32/kcauto_custom)** is a customized version of an archived project [kcauto](https://github.com/perryhuynh/kcauto) that includes additional features and functionality.  
+**[kcauto_custom](https://github.com/XVs32/kcauto_custom)** is a automation tool(BOT) made for Kancolle, it is a fork of archived project [kcauto](https://github.com/perryhuynh/kcauto) that includes additional features and functionality.  
 In comparison with **kcauto**, **kcauto_custom** is less flexible while being more automatic for easy daily use.  
 Executable file is provided for those don't want to build their own python env.  
 User can setup their fleet and equipment configuration in [Noro6](https://noro6.github.io/kc-web/#/aircalc), then excute the plan with kcauto_custom.  
 This tool is designed to help users automate repetitive tasks such as Expedition, Combat, PvP, Repair & Resupply, ultimately saving time and improving efficiency. 
 
-<img width="1340" height="1080" alt="image" src="https://github.com/user-attachments/assets/c5c4f4eb-55d4-4842-8502-7cd3efa4226a" />
+<img width="926" height="659" alt="image" src="https://github.com/user-attachments/assets/88339ba3-19f4-4bd9-8045-4807897ed7e5" />
 
 ---
 
@@ -49,11 +49,14 @@ This tool is designed to help users automate repetitive tasks such as Expedition
 * Support for 7-4, events
 * Bug fix(Fleet Switcher Module, interaction_mode, quest handling, LBAS Module etc.)
 
+## Wiki page
+
+### [POI version](https://xvs32.github.io/kcauto_custom/)
+
+### [Brave(KC3) version](https://github.com/XVs32/kcauto_custom/wiki)  
+
 ---
-
-## [Wiki page](https://xvs32.github.io/kcauto_custom/)
-
 *You will need a github account for the following*
 ### [Wishing pool](https://github.com/XVs32/kcauto_custom/discussions/categories/ideas): Wish/Idea for new functions
 ### [Bug report](https://github.com/XVs32/kcauto_custom/issues): Bro, something goes wrong
-### [Q&A](https://github.com/XVs32/kcauto_custom/discussions/categories/q-a): How to use this/that?
+### [Q&A](https://github.com/XVs32/kcauto_custom/discussions/categories/q-a): Any questions?
