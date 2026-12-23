@@ -31,20 +31,28 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.13"
+  # Linux builds only run on systems with at least the glibc they were built against, so
+  # the Linux build runs in a Debian 12 container (glibc 2.36) instead of on the runner's
+  # Ubuntu (24.04: 2.39, 26.04: newer). The check step fails if the bundle needs more.
+  LINUX_MAX_GLIBC: "2.36"
 
 jobs:
   build:
     name: Build (${{ matrix.os_name }})
     runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os_name: linux
             runner: ubuntu-latest
+            # Official Python image: shared libpython, Tk and binutils (objdump) included
+            container: python:3.13-bookworm
             archive: kcauto_custom_linux.tar.gz
           - os_name: windows
             runner: windows-latest
+            container: ""
             archive: kcauto_custom_windows.zip
     defaults:
       run:
@@ -70,7 +78,9 @@ jobs:
             exit 1
           fi
 
+      # Linux uses the Python of the container image
       - name: Set up Python
+        if: matrix.os_name == 'windows'
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -102,6 +112,19 @@ jobs:
           cd smoke/kcauto_custom_linux
           ./bin/kcauto_custom/kcauto_custom --help
           ./kcauto_cui --show-keys
+
+      - name: Check glibc requirement (Linux)
+        if: matrix.os_name == 'linux'
+        working-directory: smoke/kcauto_custom_linux
+        run: |
+          # kcauto_cui is a one-file build of the same environment, so bin/ is representative
+          needed=$(find bin -type f \( -name '*.so*' -o -perm -u+x \) -exec objdump -T {} + 2>/dev/null \
+            | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -n 1)
+          echo "Highest glibc version required: $needed (allowed: $LINUX_MAX_GLIBC)"
+          if [ -z "$needed" ] || [ "$(printf '%s\n%s\n' "$needed" "$LINUX_MAX_GLIBC" | sort -V | tail -n 1)" != "$LINUX_MAX_GLIBC" ]; then
+            echo "::error::The Linux build needs glibc $needed, newer than $LINUX_MAX_GLIBC"
+            exit 1
+          fi
 
       - name: Smoke test (Windows)
         if: matrix.os_name == 'windows'
