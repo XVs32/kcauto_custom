@@ -87,8 +87,18 @@ jobs:
           cache: pip
           cache-dependency-path: kcauto_custom_${{ matrix.os_name }}/requirements.txt
 
+      # opencv-python loads libGL/glib at import; the slim parts of the image lack libGL,
+      # and PyInstaller cannot collect cv2 properly if it fails to import
+      - name: Install system libraries (Linux)
+        if: matrix.os_name == 'linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+
       - name: Install requirements
-        run: python -m pip install -r kcauto_custom_${{ matrix.os_name }}/requirements.txt
+        run: |
+          python -m pip install -r kcauto_custom_${{ matrix.os_name }}/requirements.txt
+          python -c "import cv2, numpy; print('cv2', cv2.__version__, 'numpy', numpy.__version__)"
 
       # The pack scripts find no .venv here and use the python set up above
       - name: Build and pack (Linux)
