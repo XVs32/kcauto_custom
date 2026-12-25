@@ -20,6 +20,9 @@ on:
       - "tool/execution_packer/**"
       - ".github/workflows/release.yml"
       - "requirements.txt"
+      - "kcauto/cui/updater.py"
+      - "kcauto/cui/__main__.py"
+      - "tests/**"
   workflow_dispatch:
 
 permissions:
@@ -100,6 +103,10 @@ jobs:
           python -m pip install -r kcauto_custom_${{ matrix.os_name }}/requirements.txt
           python -c "import cv2, numpy; print('cv2', cv2.__version__, 'numpy', numpy.__version__)"
 
+      - name: Unit tests
+        working-directory: kcauto_custom_${{ matrix.os_name }}
+        run: python -m unittest discover -s tests -t . -v
+
       # The pack scripts find no .venv here and use the python set up above
       - name: Build and pack (Linux)
         if: matrix.os_name == 'linux'
@@ -146,6 +153,44 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./kcauto_cui.exe --show-keys
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # Turn the smoke-test folder into an "older" installation with a user edit, then let the
+      # packaged launcher update it, itself included
+      - name: Self-update test
+        shell: python
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+
+          windows = os.name == "nt"
+          name = "kcauto_custom_windows" if windows else "kcauto_custom_linux"
+          archive = Path(name + (".zip" if windows else ".tar.gz")).resolve()
+          root = Path("smoke", name).resolve()
+          launcher = root / ("kcauto_cui.exe" if windows else "kcauto_cui")
+          manifest = root / "release_manifest.json"
+          data = json.loads(manifest.read_text(encoding="utf-8"))
+          version = data["version"]
+          user, plain = "data/config/combat/default.json", "data/combat/1-1.json"
+          for rel, text in ((user, "mine"), (plain, "old")):
+              (root / rel).write_text(text)
+              data["files"][rel] = hashlib.sha256(b"old").hexdigest()
+          data["version"] = "0.0.1"
+          manifest.write_text(json.dumps(data), encoding="utf-8")
+          inode = launcher.stat().st_ino
+
+          subprocess.run([launcher, "--install-update", archive], check=True)
+
+          assert json.loads(manifest.read_text(encoding="utf-8"))["version"] == version
+          assert (root / user).read_text() == "mine"
+          json.loads((root / (user + ".new")).read_text(encoding="utf-8"))
+          json.loads((root / plain).read_text(encoding="utf-8"))
+          assert launcher.stat().st_ino != inode, "the launcher was not replaced"
+          subprocess.run([launcher, "--show-keys"], check=True, stdout=subprocess.DEVNULL)
+          bot = root / "bin/kcauto_custom" / ("kcauto_custom.exe" if windows else "kcauto_custom")
+          subprocess.run([bot, "--help"], check=True, cwd=root, stdout=subprocess.DEVNULL)
+          print("Self-update works")
 
       - name: Upload archive
         uses: actions/upload-artifact@v4

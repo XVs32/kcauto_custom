@@ -47,7 +47,16 @@ STATE_STYLES = {
 
 # When a line does not fit, drop in this order (least important first)
 HINT_DROP_ORDER = ("lang", "debug", "toggle", "move", "pause", "apply", "edit")
-STATUS_DROP_ORDER = ("title", "mode", "spark", "mem", "uptime", "cpu", "debug")
+STATUS_DROP_ORDER = (
+    "title",
+    "mode",
+    "spark",
+    "mem",
+    "uptime",
+    "cpu",
+    "update",
+    "debug",
+)
 
 
 def hint_text(width: int = 0) -> Text:
@@ -81,6 +90,7 @@ class StatusBar(Static):
         self.run_state = "stopped"
         self.waiting_enter = False
         self.debug = False
+        self.update_version = ""  # a newer release that can be installed
         self.sample: Optional[ProcSample] = None
         self.cpu_history: Sequence[float] = ()
         self.config_store: Optional[ConfigStore] = None
@@ -122,6 +132,9 @@ class StatusBar(Static):
         seg("state", ("● ", state_style), (self.run_state.upper(), state_style))
         if self.debug:
             seg("debug", ("  DEBUG", "bold #c678dd"))
+        if self.update_version:
+            key = keymap.active().display("update")
+            seg("update", (f"  ⬆ v{self.update_version} ({key})", "bold #61afef"))
         if self.waiting_enter:
             seg("waiting", ("  ⏎ waiting for Enter", "bold #e5c07b"))
         if self.sample is not None:

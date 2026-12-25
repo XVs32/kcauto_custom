@@ -73,6 +73,7 @@ ACTIONS: tuple[Action, ...] = (
         (DASHBOARD,),
         "Toggle debug output (adds --debug-output on the next start)",
     ),
+    Action("update", "i", (DASHBOARD,), "Check for updates / install the new version"),
     Action("editor.reset_default", "d", (EDITOR,), "Reset the field to its default"),
     Action("editor.undo", "z", (EDITOR,), "Revert the field to the saved value"),
     Action("editor.search", "/", (EDITOR,), "Search all fields"),

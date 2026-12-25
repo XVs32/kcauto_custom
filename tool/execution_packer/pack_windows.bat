@@ -45,6 +45,14 @@ echo.
 echo [Step 2] Removing unnecessary files and folders...
 cd /d "%ROOT_DIR%"
 
+:: The version must be read before kcauto\ is removed
+set "VERSION="
+for /f "delims=" %%V in ('python tool\execution_packer\make_manifest.py version') do set "VERSION=%%V"
+if not defined VERSION (
+    echo Error: cannot read the version from kcauto\version.py
+    exit /b 1
+)
+
 if exist ".git"              rmdir /s /q ".git"
 if exist ".github"           rmdir /s /q ".github"
 if exist ".githooks"         rmdir /s /q ".githooks"
@@ -53,6 +61,7 @@ if exist ".venv"             rmdir /s /q ".venv"
 if exist "crash_screenshots" rmdir /s /q "crash_screenshots"
 if exist "kcauto"            rmdir /s /q "kcauto"
 if exist "reference"         rmdir /s /q "reference"
+if exist "tests"             rmdir /s /q "tests"
 if exist "wiki"              rmdir /s /q "wiki"
 if exist ".gitignore"        del /f /q ".gitignore"
 if exist ".gitattributes"    del /f /q ".gitattributes"
@@ -69,6 +78,12 @@ for %%F in ("tool\*") do del /f /q "%%F"
 :: ---------------------------------------------------------
 echo.
 echo [Step 3] Creating zip archive...
+:: The updater compares the user's files with this list
+python tool\execution_packer\make_manifest.py write "%VERSION%"
+if errorlevel 1 (
+    echo Error: Failed to write release_manifest.json
+    exit /b 1
+)
 for %%I in ("%ROOT_DIR%") do set "FOLDER_NAME=%%~nxI"
 for %%I in ("%ROOT_DIR%\..") do set "PARENT_DIR=%%~fI"
 cd /d "%PARENT_DIR%"

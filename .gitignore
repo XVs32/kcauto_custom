@@ -62,5 +62,9 @@ data/temp/
 data/factory/construct_recipe_preset.json
 data/factory/develop_recipe_preset.json
 
+# self-update (kcauto/cui/updater.py)
+.update/
+update_backup/
+
 # debug
 debug/*
