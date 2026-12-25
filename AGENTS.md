@@ -41,8 +41,8 @@ It has two programs:
 
 - Python 3.11+. Files disagree on the exact version: `requirements.txt` says 3.11, the wiki says 3.13.
   Dependencies are pinned in `requirements.txt` (OpenCV, PyAutoGUI, Textual, pyppeteer, ruff, PyInstaller).
-- The virtualenv is expected at `.venv/` in the repo root. The pre-commit hook and the packers call
-  `.venv/bin/python3` directly.
+- The virtualenv is expected at `.venv/` in the repo root. The pre-commit hook calls
+  `.venv/bin/python3` directly; the packers fall back to the `python` on `PATH` if there is no `.venv`.
 - Run everything from the repo root. kcauto resolves `configs/`, `data/`, `assets/` and `log/` from the
   current working directory.
 
@@ -106,8 +106,9 @@ lists (`MAP_COUNTS` / `EVENT_MAPS` in `kcauto/cui/editor/model.py`).
 
 ## Git workflow
 
-- Default and integration branch: `develop`. Release branches: `develop_linux`, `develop_windows`
-  (see `tool/execution_packer/setup_release.sh`). `master` is legacy.
+- Default and integration branch: `develop`. `master` is legacy.
+- Releases are built by `.github/workflows/release.yml`: pushing a `v*` tag on `develop` builds Linux and
+  Windows and creates a draft release. The tag must match `kcauto/version.py`. Only push a tag when asked.
 - Work comes from GitHub issues. Name branches `<issue#>-<kebab-case-title>`
   (e.g. `388-1-6-last-node-doesnt-get-update`) and branch them off `develop`.
 - PRs target `develop` and are squash-merged with the title `<issue#> <issue title> (#<PR#>)`.
