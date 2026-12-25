@@ -56,6 +56,7 @@ data/temp/
 !data/temp/gimmick.json
 !configs/template/*.json
 !configs/template/sortie_mode_auto/*.json
+!.claude/settings.json
 !log/01-11-1995-00-00-00.log
 !kcauto/cui/locales/*
 data/factory/construct_recipe_preset.json
