@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 # Script #1: Create workspace for kcauto_custom release build
 # Creates kcauto_custom_release folder outside the repo root,

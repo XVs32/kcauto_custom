@@ -448,18 +448,25 @@ class CombatCore(CoreBase):
                     fleet.visual_health_check(kca_u.kca.r["check_damage_combat"])
                     Log.log_msg(fleet)
                     Log.log_msg(fleet.detailed_fleet_status)
-                while not (
-                    kca_u.kca.exists("left", "nav|home_menu_sortie.png")
-                    or kca_u.kca.exists("lower_right", "combat|combat_flagship_dmg.png")
-                    or kca_u.kca.exists("lower", "combat|fcf_retreat_ship.png")
-                    or kca_u.kca.exists("kc", "combat|combat_retreat.png")
-                ):
+                while True:
+                    at_home = kca_u.kca.exists("left", "nav|home_menu_sortie.png")
+                    flagship_dmg = kca_u.kca.exists(
+                        "lower_right", "combat|combat_flagship_dmg.png"
+                    )
+                    fcf_prompt = kca_u.kca.exists(
+                        "lower", "combat|fcf_retreat_ship.png"
+                    )
+                    retreat_prompt = kca_u.kca.exists(
+                        "kc", "combat|combat_retreat.png"
+                    )
+                    if at_home or flagship_dmg or fcf_prompt or retreat_prompt:
+                        break
                     kca_u.kca.r["combat_click"].click()
 
-                if kca_u.kca.exists("lower", "combat|fcf_retreat_ship.png"):
+                if fcf_prompt:
                     Log.log_error("FCF prompt is not supported yet. T^T")
                     # self._resolve_fcf_prompt()
-                elif kca_u.kca.exists("kc", "combat|combat_retreat.png"):
+                elif retreat_prompt:
                     Log.log_debug_1("Continue sortie prompt.")
                     if self._resolve_continue_sortie_prompt():
                         Log.log_debug_1("Continue button pressed")
@@ -467,10 +474,10 @@ class CombatCore(CoreBase):
                     else:
                         kca_u.kca.wait("left", "nav|home_menu_sortie.png")
                         conducting_sortie = False
-                elif kca_u.kca.exists("lower_right", "combat|combat_flagship_dmg.png"):
+                elif flagship_dmg:
                     Log.log_debug_1("Flagship heavily damaged.")
                     conducting_sortie = False
-                elif kca_u.kca.exists("left", "nav|home_menu_sortie.png"):
+                elif at_home:
                     Log.log_debug_1("Back to port.")
                     conducting_sortie = False
 

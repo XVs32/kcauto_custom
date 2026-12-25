@@ -1,0 +1,39 @@
+{
+  "_comment": "Merge into cui/locales/zh_TW.json: add 'fields' and 'messages' entries, delete the 'remove' entries.",
+  "fields": {
+    "ship_rotation.enabled": {
+      "label": "艦娘輪替",
+      "help": "是否啟用艦娘輪替。規則來自所選的 profile。"
+    },
+    "ship_rotation.profile": {
+      "label": "規則 profile",
+      "help": "使用 configs/ship_rotation_profiles.json 中的哪一個 profile。清單讀取自該檔案(沒有自己的副本時讀取 template/configs/ship_rotation_profiles.json)。"
+    }
+  },
+  "messages": {
+    "cannot read {file}: {error}": "無法讀取 {file}:{error}",
+    "{file}: the top level must be an object of profiles": "{file}:最上層必須是以 profile 名稱為鍵的物件",
+    "{file}: profile {name} must be a non-empty list of variants": "{file}:profile {name} 必須是非空的 variant 清單",
+    "ship_switcher.enabled / ship_switcher.profile are now ship_rotation.enabled / ship_rotation.profile; your settings were kept": "ship_switcher.enabled / ship_switcher.profile 已改名為 ship_rotation.enabled / ship_rotation.profile,原有設定已保留",
+    "ship_switcher.slots is no longer supported and was removed; choose a profile instead": "ship_switcher.slots 已不再支援並已移除,請改選一個 profile",
+    "must be a non-empty string": "必須是非空字串",
+    "Ship rotation profiles file not found ({files})": "找不到艦娘輪替的 profile 檔({files})",
+    "Profile {name} is not in {file}; available: {names}": "profile {name} 不在 {file} 中;可用:{names}",
+    "Ship rotation and passive repair are off while combat is enabled": "啟用戰鬥時,艦娘輪替與被動維修會保持關閉",
+    "Combat is off: ship rotation and passive repair were turned on": "戰鬥已關閉:艦娘輪替與被動維修已開啟"
+  },
+  "remove": {
+    "fields": [
+      "ship_switcher.enabled",
+      "ship_switcher.profile",
+      "ship_switcher.slots"
+    ],
+    "messages": [
+      "Akashi repair is off while combat is enabled",
+      "Combat is off: Akashi repair and passive repair were turned on",
+      "Ship switcher rules file not found ({files})",
+      "Ship switcher is off while combat is enabled",
+      "Combat is off: ship switcher and passive repair were turned on"
+    ]
+  }
+}
