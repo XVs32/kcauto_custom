@@ -116,3 +116,16 @@ lists (`MAP_COUNTS` / `EVENT_MAPS` in `kcauto/cui/editor/model.py`).
   issue and PR descriptions.
 - Bump `kcauto/version.py` only when asked to prepare a release.
 - Never commit user configs, logs, `bin/`, `.venv/` or screenshots.
+
+## Reporting on GitHub
+
+The maintainer reads every issue comment and PR description to check the work, so make that quick:
+
+- **Keep it extremely short**: about 5 short bullets or fewer, one line each. Say what changed, what is
+  not verified, and what the maintainer must decide or do. No background, no step-by-step story, no
+  repeating the diff or an earlier comment.
+- **Post the critical code and the proof**: the few lines that matter most for review (with
+  `file:line`), and the command that was run with its real output, trimmed to the lines that count.
+  "Tested, works" without output is not proof.
+- If something was not tested, say so in one line.
+- These limits also apply to the What / How / Result / Reference layout. Drop sections with nothing to say.
