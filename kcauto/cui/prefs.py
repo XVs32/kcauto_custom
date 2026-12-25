@@ -7,8 +7,9 @@ overriding the previous one.
 * template file:  ``template/configs/cui_prefs.json`` (read only; used for everything the user file lacks,
   so it is the whole preference set while ``configs/cui_prefs.json`` does not exist)
 
-Keys: ``lang`` (editor language code), ``debug`` (bool, start kcauto with ``--debug-output``) and ``keys``
-(shortcut overrides, see keymap.py). The ``keys`` object is merged entry by entry, every other value is
+Keys: ``lang`` (editor language code), ``debug`` (bool, start kcauto with ``--debug-output``),
+``update_check`` (bool, look for a new release on start-up), ``skip_update`` (a version not to offer) and
+``keys`` (shortcut overrides, see keymap.py). The ``keys`` object is merged entry by entry, every other value is
 replaced as a whole. Unknown keys are kept when the user file is written.
 """
 
