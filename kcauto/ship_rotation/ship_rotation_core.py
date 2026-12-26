@@ -17,7 +17,7 @@ from fleet.fleet import Fleet
 from kca_enums.fleet import FleetEnum
 from kca_enums.kcsapi_paths import KCSAPIEnum
 from ship_rotation import engine
-from util.json_data import JsonData
+from util.template_file import load_user_json
 from util.logger import Log
 
 FLEET_ID = 1
@@ -25,7 +25,6 @@ MAX_SLOTS = 6
 
 # JsonData paths ('|' separates the folders)
 PROFILES_FILE = "configs|ship_rotation_profiles.json"
-TEMPLATE_PROFILES_FILE = "template|configs|ship_rotation_profiles.json"
 
 
 class ShipRotationCore(object):
@@ -77,13 +76,7 @@ class ShipRotationCore(object):
             self._profile = None
             self._profile_name = name
             try:
-                data, created = JsonData.load_or_create(
-                    PROFILES_FILE, TEMPLATE_PROFILES_FILE
-                )
-                if created:
-                    Log.log_warn(
-                        "ship_rotation_profiles.json not found, created it from the template."
-                    )
+                data = load_user_json(PROFILES_FILE)
                 self._profile = engine.parse_rules(data).get(name)
                 Log.log_msg(f"Ship Rotation profile: {name}")
             except (engine.RuleError, OSError, ValueError) as e:
@@ -96,7 +89,9 @@ class ShipRotationCore(object):
         pool : every ship that can be selected (level descending, the in-game list order): the ships
                of the fleet, plus the ships that are neither in another fleet nor in a repair dock
         """
-        fleet_ships = list(flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][FLEET_ID].ships)
+        fleet_ships = list(
+            flt.fleets.fleets[flt.fleets.ACTIVE_FLEET_KEY][FLEET_ID].ships
+        )
         fleet_ids = {s.production_id for s in fleet_ships}
         other_ids = {s.production_id for s in flt.fleets.ships_in_fleets} - fleet_ids
         repairing = set(rep.repair.ships_under_repair)
@@ -106,7 +101,10 @@ class ShipRotationCore(object):
                 s
                 for s in shp.ships.ship_pool.values()
                 if s.production_id in fleet_ids
-                or (s.production_id not in other_ids and s.production_id not in repairing)
+                or (
+                    s.production_id not in other_ids
+                    and s.production_id not in repairing
+                )
             ),
             key=lambda s: (-s.level, s.sort_id, s.production_id),
         )

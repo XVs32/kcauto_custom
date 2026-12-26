@@ -1,4 +1,3 @@
-import os
 import atexit
 import combat.combat_core as com
 import factory.factory_core as fty
@@ -24,6 +23,7 @@ from kca_enums.sorite_rank import SortieRankEnum
 from kca_enums.quest_state import QuestStateEnum
 from kca_enums.quest_progress_flag import QuestProgressFlagEnum
 from util.logger import Log
+from util.template_file import load_user_json, user_file_exists
 from kca_enums.maps import MapEnum
 from quest.quest import Quest
 
@@ -339,7 +339,7 @@ class Kcauto(object):
             cfg.config.combat.config_override(config_json)
 
             # load default config
-            default_json = cfg.config.load_json(COMBAT_CONFIG + "default.json")
+            default_json = load_user_json(COMBAT_CONFIG + "default.json")
             cfg.config.combat.config_override(default_json)
 
             # noro6 related config override, only active when in sortie auto mode
@@ -360,31 +360,16 @@ class Kcauto(object):
                         {"combat.fleet_mode": noro6.get_fleet_mode().config_name}
                     )
 
-            if os.path.isfile(
-                COMBAT_CONFIG + cfg.config.combat.sortie_map.value + ".json"
+            sortie_map = cfg.config.combat.sortie_map
+            for name in (
+                sortie_map.value,
+                sortie_map.without_quest,
+                sortie_map.without_quest_and_node,
             ):
-                default_json = cfg.config.load_json(
-                    COMBAT_CONFIG + cfg.config.combat.sortie_map.value + ".json"
-                )
-                cfg.config.combat.config_override(default_json)
-            elif os.path.isfile(
-                COMBAT_CONFIG + cfg.config.combat.sortie_map.without_quest + ".json"
-            ):
-                default_json = cfg.config.load_json(
-                    COMBAT_CONFIG + cfg.config.combat.sortie_map.without_quest + ".json"
-                )
-                cfg.config.combat.config_override(default_json)
-            elif os.path.isfile(
-                COMBAT_CONFIG
-                + cfg.config.combat.sortie_map.without_quest_and_node
-                + ".json"
-            ):
-                default_json = cfg.config.load_json(
-                    COMBAT_CONFIG
-                    + cfg.config.combat.sortie_map.without_quest_and_node
-                    + ".json"
-                )
-                cfg.config.combat.config_override(default_json)
+                if user_file_exists(COMBAT_CONFIG + name + ".json"):
+                    default_json = load_user_json(COMBAT_CONFIG + name + ".json")
+                    cfg.config.combat.config_override(default_json)
+                    break
             else:
                 Log.log_warn(
                     f"{cfg.config.combat.sortie_map.value} combat config not found, use default combat config instead."

@@ -1,6 +1,7 @@
 from kca_enums.expeditions import ExpeditionEnum
 from kca_enums.quest_category import QuestCategoryEnum
 from util.json_data import JsonData
+from util.template_file import load_user_json
 from kca_enums.maps import MapEnum
 from kca_enums.quest_type import QuestTypeEnum
 from kca_enums.quest_state import QuestStateEnum
@@ -25,25 +26,15 @@ class Quest(object):
 
         if Quest.static_data == {}:
             try:
+                Quest.static_data = load_user_json("data|quests|quests.json")
+            except (OSError, ValueError) as e:
+                Log.log_error(
+                    "Failed to load user quest data, use the template instead"
+                )
+                Log.log_error(e)
                 Quest.static_data = JsonData.load_json(
                     "template|data|quests|quests.json"
                 )
-            except FileNotFoundError as e:
-                Log.log_error(
-                    "Quest template data not found, please re-download it from github, what have you done...?"
-                )
-                Log.log_error(e)
-
-            try:
-                custom_data = JsonData.load_json("data|quests|quests.json")
-                if custom_data:
-                    Quest.static_data.update(custom_data)
-            except FileNotFoundError:
-                # custom quest.json is not a must
-                pass
-            except Exception as e:
-                Log.log_error("Failed to load user quest data")
-                Log.log_error(e)
 
         if api_data is not None:
             quest_id = api_data.get("api_no", None)

@@ -25,7 +25,7 @@ from kca_enums.maps import MapEnum
 from quest.quest import Quest
 from fleet.fleet import Fleet
 from util.core_base import CoreBase
-from util.json_data import JsonData
+from util.template_file import load_user_json
 from util.kc_time import KCTime
 from util.logger import Log
 
@@ -89,21 +89,19 @@ class QuestCore(CoreBase):
         self.quest_priority_library[CONTEXT_FACTORY] = []
 
         Log.log_msg("Loading Quest priority data.")
-        quest_priority = JsonData.load_json("data|quests|sorite_quest_priority.json")
+        quest_priority = load_user_json("data|quests|sorite_quest_priority.json")
         for quest_type in quest_priority:
             for quest_name in quest_priority[quest_type]:
                 self.quest_priority_library[CONTEXT_SORTIE].append(Quest(quest_name))
 
-        quest_priority = JsonData.load_json(
-            "data|quests|expedition_quest_priority.json"
-        )
+        quest_priority = load_user_json("data|quests|expedition_quest_priority.json")
         for quest_type in quest_priority:
             for quest_name in quest_priority[quest_type]:
                 self.quest_priority_library[CONTEXT_EXPEDITION].append(
                     Quest(quest_name)
                 )
 
-        quest_priority = JsonData.load_json("data|quests|pvp_quest_priority.json")
+        quest_priority = load_user_json("data|quests|pvp_quest_priority.json")
         for quest_type in quest_priority:
             for quest_name in quest_priority[quest_type]:
                 self.quest_priority_library[CONTEXT_PVP].append(Quest(quest_name))

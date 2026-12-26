@@ -1,6 +1,6 @@
 # Fleet Composition Requirement Object Structure
 
-This document outlines the structure of the `fleet_composition` object used in `data/quests/quests.json` to define fleet requirements for quests. 
+This document outlines the structure of the `fleet_composition` object used in `template/data/quests/quests.json` to define fleet requirements for quests. 
 The actual quest describe and requirement can be found in `reference/quests.json`.
 
 Ship ID can be found in `reference/ship_name_api.json`

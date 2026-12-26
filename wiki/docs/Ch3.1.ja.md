@@ -36,7 +36,7 @@ _蒔かぬ種は生えぬ_
 ---
 
 ## 設定ファイル (Config setup)
-Noro6 の設定ファイルを準備するには 3 つのステップがあります。テンプレートは `configs/noro6/noro6` にあります：
+Noro6 の設定ファイルを準備するには 3 つのステップがあります。テンプレートは `template/configs/noro6/noro6` にあります：
 
 1. 艦娘と装備を poi からエクスポートする
 2. Noro6 で設定ファイルを作成する
@@ -99,7 +99,7 @@ Noro6 の設定ファイルを準備するには 3 つのステップがあり�
 
 ### `kcauto_custom` へのインポート (Import to kcauto_custom)
 
-[Setting] => [作成] をクリックし、`configs/noro6/noro6` テンプレートに上書き保存すれば完了です。
+[Setting] => [作成] をクリックし、`configs/noro6/noro6` として保存すれば完了です（ファイルが既にある場合は上書きします）。
 
 
 ![Screenshot from 2024-10-31 12-39-55](https://github.com/user-attachments/assets/863037fc-d8d4-4879-b00f-7129d117d936)

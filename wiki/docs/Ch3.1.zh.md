@@ -36,7 +36,7 @@ _不勞，無獲_
 ---
 
 ## 設定檔配置 (Config setup)
-設定你的 `Noro6` 設定檔只需要三個步驟，模板檔案位於 `configs/noro6/noro6`：
+設定你的 `Noro6` 設定檔只需要三個步驟，模板檔案位於 `template/configs/noro6/noro6`：
 
 1. 將你的艦娘與裝備資料匯出至 `Noro6`
 2. 建立你的 `Noro6` 配置
@@ -97,7 +97,7 @@ _不勞，無獲_
 
 ### 匯入至 `kcauto_custom` (Import to kcauto_custom)
 
-點擊 Setting => Create backup file => 覆蓋掉原先 `configs/noro6/noro6` 模板檔案就完成了。
+點擊 Setting => Create backup file => 儲存為 `configs/noro6/noro6`（若檔案已存在則直接覆蓋）就完成了。
 
 
 ![Screenshot from 2024-10-31 12-39-55](https://github.com/user-attachments/assets/863037fc-d8d4-4879-b00f-7129d117d936)

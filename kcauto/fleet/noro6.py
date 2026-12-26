@@ -1,11 +1,10 @@
-import os
-
 from kca_enums.fleet import FleetEnum
 
 from constants import VISUAL_DAMAGE, FLEET_ID_ICON
 from ships.equipment import Equipment
 from util.logger import Log
 from util.json_data import JsonData
+from util.template_file import ensure_user_file
 from kca_enums.fleet_modes import FleetModeEnum
 
 from util.lzstring import LZString
@@ -13,7 +12,6 @@ from util.lzstring import LZString
 
 class Noro6(object):
     NORO6_CONFIG = "configs/noro6/noro6"
-    NORO6_TEMPLATE = "template/configs/noro6/noro6"
 
     data = None
 
@@ -28,10 +26,9 @@ class Noro6(object):
         self.presets = []
 
         if filepath is not None:
-            if not os.path.isfile(filepath):
-                filepath = self.NORO6_TEMPLATE
-
             try:
+                if filepath == self.NORO6_CONFIG:
+                    filepath = ensure_user_file(filepath)
                 with open(filepath, "r", encoding="utf-8") as file:
                     compressed = file.read()
             except OSError as e:
