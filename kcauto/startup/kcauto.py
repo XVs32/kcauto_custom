@@ -284,54 +284,17 @@ class Kcauto(object):
             # @todo fix sortie queue map name
             cfg.config.combat._sortie_map = com.combat.get_sortie_queue()[0]
 
-            """Check if multi stage map requested"""
-            MULTI_STAGE_MAPS = {
-                MapEnum.W7_2: [MapEnum.W7_2_G, MapEnum.W7_2_M],
-                MapEnum.W7_3: [MapEnum.W7_3_E, MapEnum.W7_3_P],
-                MapEnum.W7_5: [MapEnum.W7_5_K, MapEnum.W7_5_Q, MapEnum.W7_5_T],
-                MapEnum.W5_6: [MapEnum.W5_6_G, MapEnum.W5_6_N, MapEnum.W5_6_Z],
-            }
-
-            GIMMICK_MAPS = {
-                MapEnum.W7_5: [MapEnum.W7_5_M],
-                MapEnum.W5_6: [MapEnum.W5_6_R],
-            }
-            map_enum = cfg.config.combat.sortie_map.without_quest_and_node_enum
-            if map_enum in MULTI_STAGE_MAPS:
+            com.combat.load_map_data(cfg.config.combat.sortie_map)
+            if com.combat.map_data.is_multi_stage:
                 nav.navigate.to("combat")
-                Log.log_success(f"Multi map stage: {com.combat.sortie_map_stage}")
-
-                gimmick_await = com.combat.check_gimmick(map_enum)
-                if gimmick_await is not None:
-                    Log.log_debug_1(f"Gimmick needs to be finished.")
-                    current_stage = gimmick_await
-                    com.combat.insert_sortie_queue(current_stage)
-                else:
-                    try:
-                        target_stage = MULTI_STAGE_MAPS[map_enum].index(
-                            cfg.config.combat.sortie_map.without_quest_enum
-                        )
-                    except ValueError:
-                        target_stage = com.combat.sortie_map_stage - 1
-
-                    if com.combat.sortie_map_stage - 1 < target_stage:
-                        current_stage = MULTI_STAGE_MAPS[map_enum][
-                            com.combat.sortie_map_stage - 1
-                        ]
-                        com.combat.insert_sortie_queue(current_stage)
-                    else:
-                        current_stage = cfg.config.combat.sortie_map
-
-                Log.log_error(f"stage: {current_stage}")
-                cfg.config.combat._sortie_map = current_stage
+                cfg.config.combat._sortie_map = com.combat.resolve_multi_stage(
+                    cfg.config.combat.sortie_map
+                )
 
         com.combat.goto()
         com.combat.check_clear_stop()
         if not com.combat.enabled:
             return False
-
-        # update map_data for combat module
-        com.combat.load_map_data(cfg.config.combat.sortie_map)
 
         if cfg.config.combat.override == False:
             # load user config

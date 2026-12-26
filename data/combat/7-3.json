@@ -1,6 +1,10 @@
 {
   "world": 7,
   "subworld": 3,
+  "stages": [
+    "E",
+    "P"
+  ],
   "enemy_context": [
     "carriers",
     "subs"
