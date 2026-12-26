@@ -108,6 +108,8 @@ file outside `template/` belongs to the user. Decide this for every JSON file yo
   `kcauto/util/template_file.py`), and the user file must be in `.gitignore`, not tracked.
 - The copy is never updated: a template change to an existing key reaches the user only after they delete
   their file. This is intended.
+- The wiki names the user's file (`data/quests/quests.json`), never the one in `template/`. When you change a
+  shipped default, e.g. new quests from `Ch99.2.md`, edit the file in `template/`: the user's file is git-ignored.
 
 ## Docs and translation
 

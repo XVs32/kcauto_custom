@@ -46,7 +46,7 @@ _十人十色。_
 ![image](https://github.com/XVs32/kcauto_custom/assets/16824564/0ee2f28f-7b6a-43cf-90bd-906f016da836)
 
 `data/config/combat` 下のコンフィグは自由に編集・追加してください。  
-ファイルは `kcauto` が必要とするときに `template/data/config/combat` から作成されます。書かれていない設定にはテンプレートの値が使われます。  
+ファイルは `kcauto` が必要とするときに自動で作成されます。書かれていない設定にはデフォルト値が使われます。  
 アップデートしてもあなたのファイルは変更されません。最新版を使いたい場合は、そのファイルを削除してください。  
 `combat.override` が `false` に設定されている限り、`kcauto` は自動的に対応する設定を読み込みます。
 

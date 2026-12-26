@@ -1,13 +1,11 @@
 from kca_enums.expeditions import ExpeditionEnum
 from kca_enums.quest_category import QuestCategoryEnum
-from util.json_data import JsonData
 from util.template_file import load_user_json
 from kca_enums.maps import MapEnum
 from kca_enums.quest_type import QuestTypeEnum
 from kca_enums.quest_state import QuestStateEnum
 from kca_enums.quest_progress_flag import QuestProgressFlagEnum
 from kca_enums.sorite_rank import SortieRankEnum
-from util.logger import Log
 
 
 class Quest(object):
@@ -25,16 +23,7 @@ class Quest(object):
     def __init__(self, name=None, quest_id=None, api_data=None):
 
         if Quest.static_data == {}:
-            try:
-                Quest.static_data = load_user_json("data|quests|quests.json")
-            except (OSError, ValueError) as e:
-                Log.log_error(
-                    "Failed to load user quest data, use the template instead"
-                )
-                Log.log_error(e)
-                Quest.static_data = JsonData.load_json(
-                    "template|data|quests|quests.json"
-                )
+            Quest.static_data = load_user_json("data|quests|quests.json")
 
         if api_data is not None:
             quest_id = api_data.get("api_no", None)

@@ -36,7 +36,7 @@ More on that later.
 ---
 
 ## Config setup
-There are three steps to setup your noro6 config file, a template is located in `template/configs/noro6/noro6`:
+There are three steps to setup your noro6 config file, a template is located in `configs/noro6/noro6`:
 
 1. Export your ship and equipment to noro6
 2. Create your noro6 config
@@ -97,7 +97,7 @@ There will be lots of configs to setup, the clipboard function in noro6 is a lif
 
 ### Import to kcauto_custom
 
-Click setting => Create backup file => Save it as `configs/noro6/noro6` (overwrite the file if there is one), that's it.
+Click setting => Create backup file => Overwrite the `configs/noro6/noro6` template, that's it.
 
 
 ![Screenshot from 2024-10-31 12-39-55](https://github.com/user-attachments/assets/863037fc-d8d4-4879-b00f-7129d117d936)
