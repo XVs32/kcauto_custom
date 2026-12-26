@@ -120,6 +120,9 @@ lists (`MAP_COUNTS` / `EVENT_MAPS` in `kcauto/cui/editor/model.py`).
 - PRs target `develop` and are squash-merged with the title `<issue#> <issue title> (#<PR#>)`.
   Use the ticket layout in `.github/ISSUE_TEMPLATE/ticket.md` (What / How / Result / Reference) for
   issue and PR descriptions.
+- Commit and push to a ticket branch, and open its PR, without asking first. The maintainer rejects the PR
+  or deletes the branch if something is wrong. Never commit or push directly to `develop`, `main` or
+  `master`, and leave merging to the maintainer.
 - Bump `kcauto/version.py` only when asked to prepare a release.
 - Never commit user configs, logs, `bin/`, `.venv/` or screenshots.
 
