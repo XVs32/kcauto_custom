@@ -17,6 +17,7 @@ from ..schema.scheduler_rule import parse_rule
 from .. import keymap
 from ..i18n import t
 from ..schema import SCHEMA, Field, Kind, Issue, fields_of
+from util.template_file import load_user_json
 
 GROUP_TITLES = {
     "basic": "Basic",
@@ -610,8 +611,7 @@ def has_duplicates(items: Sequence[Any]) -> bool:
 # ---------------------------------------------------------------------- #
 # quest catalogue (quest checklist)
 # ---------------------------------------------------------------------- #
-# Only the top-level keys (quest IDs) of these two files are read; the first file that exists wins.
-QUEST_FILES = ("data/quests/quests.json", "template/data/quests/quests.json")
+QUEST_FILE = "data/quests/quests.json"  # merged over its template
 # KC3 quest texts: {"228": {"code": "Bw5", "name": ..., "desc": ...}}; looked up by quest number, then by code.
 QUEST_TEXT_FILES = (
     "data/quests/kc3_quests_en.json",
@@ -625,17 +625,10 @@ QUEST_DESC_KEYS = ("description", "desc", "name", "title", "comment", "text")
 class QuestInfo:
     id: str
     note: str = ""  # e.g. "#201 daily"
-    desc: str = ""  # human readable description (kc3_quests_en.json first, then quests.json)
+    desc: str = (
+        ""  # human readable description (kc3_quests_en.json first, then quests.json)
+    )
     name: str = ""  # quest title, from kc3_quests_en.json
-
-
-def find_quest_file(root: Path | str = ".") -> Optional[Path]:
-    base = Path(root)
-    for rel in QUEST_FILES:
-        path = base / rel
-        if path.is_file():
-            return path
-    return None
 
 
 def _load_quest_texts(root: Path | str) -> tuple[dict[str, dict], dict[str, dict]]:
@@ -666,11 +659,8 @@ def _text(body: Mapping[str, Any], key: str) -> str:
 
 def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
     """Return the quests that appear in quests.json, in file order. Returns an empty list when the file is missing or malformed."""
-    path = find_quest_file(root)
-    if path is None:
-        return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = load_user_json(QUEST_FILE, root)
     except (OSError, ValueError):
         return []
     if not isinstance(data, dict):
@@ -687,7 +677,9 @@ def load_quest_catalog(root: Path | str = ".") -> list[QuestInfo]:
         if isinstance(body.get("type"), str):
             bits.append(body["type"])
         desc = ""
-        for key in QUEST_DESC_KEYS:  # the first text field that exists is the description
+        for (
+            key
+        ) in QUEST_DESC_KEYS:  # the first text field that exists is the description
             if isinstance(body.get(key), str) and body[key].strip():
                 desc = body[key].strip()
                 break
@@ -843,7 +835,9 @@ def quest_tabs(
         cells.setdefault(("?", "other"), []).append(qid)
     for (letter, col), items in cells.items():
         if col == "event":
-            items.sort(key=lambda q: q[:4], reverse=True)  # stable: file order inside one month
+            items.sort(
+                key=lambda q: q[:4], reverse=True
+            )  # stable: file order inside one month
     tabs: list[QuestTab] = []
     for letter, label, color in (*BOARD_TABS, BOARD_OTHER_TAB):
         columns = tuple(
@@ -942,54 +936,46 @@ RECIPE_PRESET_FILES = {
 
 
 def load_recipe_presets(root: Path | str, kind: str) -> list[RecipePreset]:
-    """Read data/factory/{construct,develop}_recipe_preset.json (fallback template/data/factory/).
+    """Read data/factory/{construct,develop}_recipe_preset.json (merged over template/data/factory/).
 
     kind = "build" | "develop". Malformed entries are skipped; an empty list is returned when no file is found.
     """
     name = RECIPE_PRESET_FILES.get(kind)
     if name is None:
         return []
-    base = Path(root)
-    for path in (
-        base / "data" / "factory" / name,
-        base / "template" / "data" / "factory" / name,
-    ):
-        if not path.is_file():
+    try:
+        data = load_user_json(f"data/factory/{name}", root)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    out: list[RecipePreset] = []
+    for title, body in data.items():
+        if not isinstance(body, dict):
             continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
-        if not isinstance(data, dict):
-            return []
-        out: list[RecipePreset] = []
-        for title, body in data.items():
-            if not isinstance(body, dict):
-                continue
-            recipe = body.get(f"factory.{kind}_recipe")
-            if not (
-                isinstance(recipe, list)
-                and len(recipe) == 4
-                and all(
-                    isinstance(n, int) and not isinstance(n, bool) and n >= 0
-                    for n in recipe
-                )
-            ):
-                continue
-            sec = body.get(f"factory.{kind}_secretary")
-            if isinstance(sec, bool) or not isinstance(sec, (int, str)):
-                sec = None
-            comment = body.get("comment")
-            out.append(
-                RecipePreset(
-                    str(title),
-                    tuple(recipe),
-                    sec,
-                    comment if isinstance(comment, str) else "",
-                )
+        recipe = body.get(f"factory.{kind}_recipe")
+        if not (
+            isinstance(recipe, list)
+            and len(recipe) == 4
+            and all(
+                isinstance(n, int) and not isinstance(n, bool) and n >= 0
+                for n in recipe
             )
-        return out
-    return []
+        ):
+            continue
+        sec = body.get(f"factory.{kind}_secretary")
+        if isinstance(sec, bool) or not isinstance(sec, (int, str)):
+            sec = None
+        comment = body.get("comment")
+        out.append(
+            RecipePreset(
+                str(title),
+                tuple(recipe),
+                sec,
+                comment if isinstance(comment, str) else "",
+            )
+        )
+    return out
 
 
 def recipe_preset_row(p: RecipePreset, name_w: int = 16) -> str:
@@ -1192,26 +1178,17 @@ def _valid_exp_item(x: Any) -> bool:
 
 
 def load_expedition_presets(root: Path | str) -> ExpeditionPlans:
-    """Read data/expedition/expedition_preset.json (fallback template/data/expedition/).
+    """Read data/expedition/expedition_preset.json (merged over template/data/expedition/).
 
     File format: {"name": [[fleet 2 items], [fleet 3 items], [fleet 4 items]], ...}.
     Returned as in the file; see expedition_resolve for what is actually written.
     Malformed entries and plans empty for every fleet are skipped ("clear all" covers those).
     If no usable file is found, only the keyword plans are offered.
     """
-    base = Path(root)
-    data: Any = None
-    for path in (
-        base / "data" / "expedition" / EXPEDITION_PRESET_FILE,
-        base / "template" / "data" / "expedition" / EXPEDITION_PRESET_FILE,
-    ):
-        if not path.is_file():
-            continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            data = None
-        break
+    try:
+        data: Any = load_user_json(f"data/expedition/{EXPEDITION_PRESET_FILE}", root)
+    except (OSError, ValueError):
+        data = None
     out: ExpeditionPlans = []
     if isinstance(data, dict):
         for name, body in data.items():
@@ -1255,7 +1232,9 @@ def _preset_summary(fleets: Sequence[Sequence[Any]]) -> str:
     return " | ".join(",".join(str(i) for i in f) if f else "-" for f in fleets)
 
 
-def expedition_bulk_options(plans: Sequence[tuple[str, list[list[Any]]]]) -> list[tuple[str, Any]]:
+def expedition_bulk_options(
+    plans: Sequence[tuple[str, list[list[Any]]]],
+) -> list[tuple[str, Any]]:
     opts: list[tuple[str, Any]] = [
         (f"{name}   ({_preset_summary(fleets)})", name) for name, fleets in plans
     ]
@@ -1265,7 +1244,12 @@ def expedition_bulk_options(plans: Sequence[tuple[str, list[list[Any]]]]) -> lis
 
 def expedition_auto_options() -> list[tuple[str, Any]]:
     return [
-        (t("yes   (fleet preset mode = auto; active/passive/overnight/auto as keywords)"), AUTO_YES),
+        (
+            t(
+                "yes   (fleet preset mode = auto; active/passive/overnight/auto as keywords)"
+            ),
+            AUTO_YES,
+        ),
         (t("no    (fleet preset mode = off; destinations as numbers)"), AUTO_NO),
     ]
 

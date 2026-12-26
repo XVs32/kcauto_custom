@@ -59,8 +59,15 @@ data/temp/
 !.claude/settings.json
 !log/01-11-1995-00-00-00.log
 !kcauto/cui/locales/*
-data/factory/construct_recipe_preset.json
-data/factory/develop_recipe_preset.json
+
+# user files, created from template/ (kcauto/util/template_file.py)
+/configs/noro6/noro6
+/data/config/
+/data/quests/quests.json
+/data/quests/*_quest_priority.json
+/data/expedition/expedition_preset.json
+/data/equipment/ignore_equipment.json
+/data/factory/
 
 # debug
 debug/*

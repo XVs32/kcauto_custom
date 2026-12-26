@@ -1,8 +1,8 @@
 """Ship Rotation profiles, read from the profiles file. Data layer, no UI dependency.
 
-The profiles file is managed by JsonData.load_or_create(): the user's
-``configs/ship_rotation_profiles.json`` is loaded first, and when it does not
-exist, it is created from ``template/configs/ship_rotation_profiles.json``.
+The profiles file is read by load_user_json(): the user's
+``configs/ship_rotation_profiles.json`` is created from its template when it does
+not exist, and profiles it lacks come from ``template/configs/ship_rotation_profiles.json``.
 
 Only the profile *names* are read here (they are the top-level keys of the file);
 the rules themselves are validated by kcauto when it loads the file.
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
 from ..i18n import t
-from util.json_data import JsonData
+from util.template_file import load_user_json
 
 ENABLED_KEY = "ship_rotation.enabled"
 PROFILE_KEY = "ship_rotation.profile"
@@ -33,7 +33,9 @@ _cache: dict[tuple[int, int], "ProfileList"] = {}
 @dataclass(frozen=True)
 class ProfileList:
     names: tuple[str, ...] = ()  # profile names, in file order
-    source: Optional[str] = None  # relative path of the file that was read; None = no file found
+    source: Optional[str] = (
+        None  # relative path of the file that was read; None = no file found
+    )
     error: Optional[str] = None  # the file exists but is unusable
 
 
@@ -60,7 +62,7 @@ def load() -> ProfileList:
             return cached
 
     try:
-        data, _ = JsonData.load_or_create(RULES_FILE)
+        data = load_user_json(RULES_FILE)
     except FileNotFoundError:
         return ProfileList()
     except (OSError, ValueError) as exc:

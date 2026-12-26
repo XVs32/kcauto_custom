@@ -42,7 +42,7 @@ def main():
         id_lookup = {item["id"]: item["name"] for item in lookup_list}
 
         # Load the data to be converted from quest.json
-        with open("../../data/quests/quests.json", "r", encoding="utf-8") as f:
+        with open("../../template/data/quests/quests.json", "r", encoding="utf-8") as f:
             json_data = json.load(f)
 
         print("Original JSON data from quest.json:")

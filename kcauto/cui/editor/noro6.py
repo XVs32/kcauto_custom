@@ -13,7 +13,9 @@ import re
 from pathlib import Path
 from typing import Any, Optional
 
-NORO6_FILES = ("configs/noro6/noro6", "template/configs/noro6/noro6")
+from util.template_file import ensure_user_file
+
+NORO6_FILE = "configs/noro6/noro6"  # copied from its template when missing
 
 # B-<world>-<number>[-<node>]: a normal sortie preset. Quest presets such as By2-1-1 and 2610B2-1-2 do not match.
 _SORTIE_PRESET = re.compile(r"B-([A-Za-z0-9]+)-(\d+)(?:-([A-Za-z0-9]+))?")
@@ -93,12 +95,11 @@ def decompress_utf16(compressed: str) -> Optional[str]:
 
 
 def find_file(root: Path | str = ".") -> Optional[Path]:
-    base = Path(root)
-    for rel in NORO6_FILES:
-        path = base / rel
-        if path.is_file():
-            return path
-    return None
+    try:
+        path = ensure_user_file(NORO6_FILE, root)
+    except OSError:
+        return None
+    return path if path.is_file() else None
 
 
 def _collect(node: Any, out: list[str]) -> None:

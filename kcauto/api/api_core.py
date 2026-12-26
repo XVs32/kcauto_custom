@@ -26,6 +26,7 @@ import util.kca as kca_u
 from kca_enums.kcsapi_paths import KCSAPIEnum
 from util.exceptions import ApiException, Catbomb201Exception, ChromeCrashException
 from util.json_data import JsonData
+from util.template_file import load_user_json
 from util.logger import Log
 from constants import EMPTY_EQUIPMENT_API, TEMP_EQUIPMENT_API
 
@@ -659,14 +660,11 @@ class ApiWrapper(object):
         """
 
         try:
-            ignore_equipment_data = JsonData.load_json(
+            ignore_equipment_data = load_user_json(
                 "data|equipment|ignore_equipment.json"
             )
         except FileNotFoundError:
             ignore_equipment_data = {"equipment_production_id": []}
-            JsonData.dump_json(
-                ignore_equipment_data, "data|equipment|ignore_equipment.json"
-            )
         ignored_equipment_production_id = ignore_equipment_data[
             "equipment_production_id"
         ]

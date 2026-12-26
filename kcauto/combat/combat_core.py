@@ -17,6 +17,7 @@ from config.macro import GIMMICK, GIMMICK_TEMPLATE
 from constants import DEFAULT, NEAR_EXACT
 from util.core_base import CoreBase
 from util.json_data import JsonData
+from util.template_file import load_user_json
 from util.kc_time import KCTime
 from util.logger import Log
 from kca_enums.damage_states import DamageStateEnum
@@ -182,13 +183,13 @@ class CombatCore(CoreBase):
 
     def last_gauge(self, enum: MapEnum):
 
-        if enum.world_and_map_enum == MapEnum.W5_6 :
+        if enum.world_and_map_enum == MapEnum.W5_6:
             return 3
-        elif enum.world_and_map_enum == MapEnum.W7_2 :
+        elif enum.world_and_map_enum == MapEnum.W7_2:
             return 2
-        elif enum.world_and_map_enum == MapEnum.W7_3 :
+        elif enum.world_and_map_enum == MapEnum.W7_3:
             return 2
-        elif enum.world_and_map_enum == MapEnum.W7_5 :
+        elif enum.world_and_map_enum == MapEnum.W7_5:
             return 3
         else:
             return 0
@@ -346,7 +347,7 @@ class CombatCore(CoreBase):
             while cur_page < self.map_data.page:
                 kca_u.kca.r["top"].hover()
                 kca_u.kca.wait_and_click(
-                    "kc", f"combat|_event_next_page_{cur_page}.png", 5 , DEFAULT
+                    "kc", f"combat|_event_next_page_{cur_page}.png", 5, DEFAULT
                 )
                 cur_page += 1
         kca_u.kca.r["top"].hover()
@@ -383,7 +384,9 @@ class CombatCore(CoreBase):
         return False
 
     def check_clear_stop(self):
-        if cfg.config.combat.clear_stop and (self._sortie_map_is_cleared or self.map_cleared):
+        if cfg.config.combat.clear_stop and (
+            self._sortie_map_is_cleared or self.map_cleared
+        ):
             Log.log_msg(f"Map has been cleared.")
             self.enabled = False
         self.map_cleared = False
@@ -456,9 +459,7 @@ class CombatCore(CoreBase):
                     fcf_prompt = kca_u.kca.exists(
                         "lower", "combat|fcf_retreat_ship.png"
                     )
-                    retreat_prompt = kca_u.kca.exists(
-                        "kc", "combat|combat_retreat.png"
-                    )
+                    retreat_prompt = kca_u.kca.exists("kc", "combat|combat_retreat.png")
                     if at_home or flagship_dmg or fcf_prompt or retreat_prompt:
                         break
                     kca_u.kca.r["combat_click"].click()
@@ -920,11 +921,7 @@ class CombatCore(CoreBase):
         """
         method to initialize the gimmick list
         """
-        try:
-            data = JsonData.load_json(GIMMICK)
-        except FileNotFoundError:
-            data = JsonData.load_json(GIMMICK_TEMPLATE)
-        self.gimmick_list = data
+        self.gimmick_list = load_user_json(GIMMICK)
 
     def gimmick_reset(self):
         """

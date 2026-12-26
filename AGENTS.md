@@ -94,6 +94,12 @@ quests) and `Ch99.3.md` (Noro6 equipment update). A new map usually touches `dat
 `data/combat/map_enum.json`, `kca_enums/maps.py`, assets under `assets/combat/`, and the CUI's map
 lists (`MAP_COUNTS` / `EVENT_MAPS` in `kcauto/cui/editor/model.py`).
 
+## Template files
+
+- A file users may edit (choices, not game facts like `data/combat/`) ships only as `template/<same path>`.
+  Edit that one, also when the wiki says `data/...`: the user's copy is git-ignored.
+- Read it with `load_user_json` / `ensure_user_file` (`kcauto/util/template_file.py`).
+
 ## Docs and translation
 
 - A change to the English wiki page `wiki/docs/ChX.md` must also update `ChX.zh.md` (Traditional
@@ -121,6 +127,7 @@ lists (`MAP_COUNTS` / `EVENT_MAPS` in `kcauto/cui/editor/model.py`).
 
 The maintainer reads every issue comment and PR description to check the work, so make that quick:
 
+- **Always post the result** as a comment on the issue, not only in the chat.
 - **Keep it extremely short**: about 5 short bullets or fewer, one line each. Say what changed, what is
   not verified, and what the maintainer must decide or do. No background, no step-by-step story, no
   repeating the diff or an earlier comment.
