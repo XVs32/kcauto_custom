@@ -47,8 +47,6 @@ _人無癖不可與交，以其無深情也。_
 ![image](https://github.com/XVs32/kcauto_custom/assets/16824564/0ee2f28f-7b6a-43cf-90bd-906f016da836)
 
 你可以隨意編輯或在 `data/config/combat` 資料夾下新增配置。  
-其中的檔案會在 `kcauto` 需要時自動建立；你沒有寫的設定會使用預設值。  
-更新不會改動你的檔案，若想使用最新版本，刪除該檔案即可。  
 只要你自己設定檔中的 `combat.override` 設為 `false`，  
 `kcauto` 就會自動讀取對應的特殊設定。
 

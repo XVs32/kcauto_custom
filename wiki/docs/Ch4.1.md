@@ -48,8 +48,6 @@ And you can define `enabled`, `fleet_presets` and `sortie_map` from User config 
 ![image](https://github.com/XVs32/kcauto_custom/assets/16824564/0ee2f28f-7b6a-43cf-90bd-906f016da836)
 
 Feel free to edit or add configs under `data/config/combat`.  
-The files there are created when kcauto needs them; settings you leave out use the default value.  
-An update does not change your copy. Delete the file to get the latest version.  
 As long as `combat.override` in your own config is set to `false`, 
 kcauto will read the corresponding setting automatically. 
 

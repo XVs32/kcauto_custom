@@ -96,20 +96,9 @@ lists (`MAP_COUNTS` / `EVENT_MAPS` in `kcauto/cui/editor/model.py`).
 
 ## Template files
 
-A shipped file that users are expected to edit needs a default copy in `template/`, at the same path
-(`data/quests/quests.json` -> `template/data/quests/quests.json`). Updates change only the template; the
-file outside `template/` belongs to the user. Decide this for every JSON file you add:
-
-- **Needs a template**: it holds a choice or preference, e.g. `recommended_map` in `quests.json`, quest
-  priorities, `data/config/combat/*.json`, expedition and recipe presets, everything kcauto reads from `configs/`.
-- **No template**: it holds facts about the game or generated data, e.g. `data/combat/*.json`,
-  `expedition.json`, `kc3_quests_en.json`. Users should not edit these.
-- The code must fall back to the template when the user has no file (`load_user_json` / `ensure_user_file` in
-  `kcauto/util/template_file.py`), and the user file must be in `.gitignore`, not tracked.
-- The copy is never updated: a template change to an existing key reaches the user only after they delete
-  their file. This is intended.
-- The wiki names the user's file (`data/quests/quests.json`), never the one in `template/`. When you change a
-  shipped default, e.g. new quests from `Ch99.2.md`, edit the file in `template/`: the user's file is git-ignored.
+- A file users may edit (choices, not game facts like `data/combat/`) ships only as `template/<same path>`.
+  Edit that one, also when the wiki says `data/...`: the user's copy is git-ignored.
+- Read it with `load_user_json` / `ensure_user_file` (`kcauto/util/template_file.py`).
 
 ## Docs and translation
 
@@ -138,8 +127,7 @@ file outside `template/` belongs to the user. Decide this for every JSON file yo
 
 The maintainer reads every issue comment and PR description to check the work, so make that quick:
 
-- **Always leave a report**: when you work on an issue, post the result as a comment on that issue
-  (`gh issue comment <n> --body-file <file>`), not only in the chat.
+- **Always post the result** as a comment on the issue, not only in the chat.
 - **Keep it extremely short**: about 5 short bullets or fewer, one line each. Say what changed, what is
   not verified, and what the maintainer must decide or do. No background, no step-by-step story, no
   repeating the diff or an earlier comment.
