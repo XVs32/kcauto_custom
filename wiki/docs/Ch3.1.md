@@ -132,6 +132,7 @@ For example, `B-1-1` is the config made for `1-1`,
 4. If a quest specify config is not found(ex. `By6-1-2`), kcauto_custom would fall back to normal config (ex. `B-1-2`)
 5. Feel free to add your own config (I am sure I've missed quite a few quest related configs)
 6. **If you're too lazy to finish all the configs at once, put `-bak` as suffix in the unuse configs (ex. `B-1-1-bak`), or kcauto_custom would get confuse**
+7. For multi-stage maps (`5-6`, `7-2`, `7-3`, `7-5`), a map without a target node uses the config of its current stage: `7-5` uses `B-7-5-K`, `B-7-5-Q` or `B-7-5-T`, not `B-7-5`.
 
 ---
 

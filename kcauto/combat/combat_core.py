@@ -21,7 +21,6 @@ from util.template_file import load_user_json
 from util.kc_time import KCTime
 from util.logger import Log
 from kca_enums.damage_states import DamageStateEnum
-from kca_enums.event_difficulties import EventDifficultyEnum
 from kca_enums.fatigue_states import FatigueStateEnum
 from kca_enums.formations import FormationEnum
 from kca_enums.kcsapi_paths import KCSAPIEnum
@@ -86,7 +85,8 @@ class CombatCore(CoreBase):
 
     module_name = "combat"
     module_display_name = "Combat"
-    available_maps = {}
+    all_map_data: dict[str, MapData] = {}
+    available_maps: dict[str, MapData] = {}  # maps in the latest map info
     next_sortie_time = datetime.now()
     select_nodes = []
     node_edges = None
@@ -147,52 +147,19 @@ class CombatCore(CoreBase):
         Log.log_debug_1("Updating Combat map data from API.")
         self.available_maps = {}
         event_map_id_start = None
-        for map_data in data:
-            api_id = map_data["api_id"]
+        for map_info in data:
+            api_id = map_info["api_id"]
             if api_id < 400:
                 map_enum = MapEnum(f"B-{str(api_id)[0]}-{str(api_id)[1]}")
-
-                self.available_maps[map_enum.world_and_map] = {
-                    "enum": map_enum,
-                    "cleared": map_data["api_cleared"] == 1,
-                }
-
-                MULTI_STAGE_MAP_ID = [72, 73, 75, 56]
-                if api_id in MULTI_STAGE_MAP_ID:
-                    self.available_maps[map_enum.world_and_map]["gauge_num"] = (
-                        map_data["api_gauge_num"]
-                        if "api_required_defeat_count" in map_data
-                        else self.last_gauge(map_enum)
-                    )
-
             else:
                 if event_map_id_start is None:
                     event_map_id_start = api_id
                 event_map_delta = api_id - event_map_id_start + 1
                 map_enum = MapEnum(f"B-E-{event_map_delta}")
 
-                self.available_maps[map_enum.world_and_map] = {
-                    "enum": map_enum,
-                    "cleared": map_data.get("api_cleared", 0) == 1,
-                    "lbas_bases": map_data.get("api_air_base_decks", []),
-                    "difficulty": EventDifficultyEnum(
-                        map_data["api_eventmap"]["api_selected_rank"]
-                    ),
-                    "gauge_num": map_data["api_gauge_num"],
-                }
-
-    def last_gauge(self, enum: MapEnum):
-
-        if enum.world_and_map_enum == MapEnum.W5_6:
-            return 3
-        elif enum.world_and_map_enum == MapEnum.W7_2:
-            return 2
-        elif enum.world_and_map_enum == MapEnum.W7_3:
-            return 2
-        elif enum.world_and_map_enum == MapEnum.W7_5:
-            return 3
-        else:
-            return 0
+            map_data = self._get_map_data(map_enum)
+            map_data.update_from_api(map_info)
+            self.available_maps[map_enum.world_and_map] = map_data
 
     def should_and_able_to_sortie(self, ignore_supply=False):
         """
@@ -258,21 +225,45 @@ class CombatCore(CoreBase):
 
     @property
     def _sortie_map_is_cleared(self):
-        if self.available_maps[cfg.config.combat.sortie_map.world_and_map]["cleared"]:
-            return True
-        return False
+        map_data = self.available_maps.get(cfg.config.combat.sortie_map.world_and_map)
+        return map_data is not None and map_data.cleared
 
-    @property
-    def sortie_map_stage(self):
-        return self.available_maps[cfg.config.combat.sortie_map.world_and_map][
-            "gauge_num"
-        ]
+    def _get_map_data(self, sortie_map: MapEnum) -> MapData:
+        key = sortie_map.world_and_map
+        if key not in self.all_map_data:
+            self.all_map_data[key] = MapData(sortie_map)
+        return self.all_map_data[key]
 
     def load_map_data(self, sortie_map):
-        if self.map_data is None or self.map_data.enum != sortie_map.world_and_map:
-            Log.log_debug_1("Loading map with " + str(sortie_map.world_and_map))
-            data = JsonData.load_json(f"data|combat|{sortie_map.world_and_map}.json")
-            self.map_data = MapData(sortie_map, data)
+        self.map_data = self._get_map_data(sortie_map)
+
+    def resolve_multi_stage(self, target: MapEnum) -> MapEnum:
+        """
+        method to get the map to sortie to for a multi stage map
+        @note needs up-to-date map info, call it in the combat screen
+
+        input:
+            target (MapEnum): The head of the sortie queue
+        """
+        if not self._validate_sortie_map(target):
+            return target  # conduct_sortie handles unavailable maps
+
+        map_data = self.available_maps[target.world_and_map]
+        Log.log_msg(
+            f"Map {target.world_and_map} stage: {map_data.current_stage}, "
+            f"defeat count: {map_data.defeat_count}/{map_data.required_defeat_count}"
+        )
+
+        stage = self.check_gimmick(target)
+        if stage is None:
+            stage = map_data.resolve_stage(target)
+            if target.variant is None:
+                # stage takes the place of target, an extra sortie is not needed
+                return stage
+
+        if stage != target:
+            self.insert_sortie_queue(stage)
+        return stage
 
     @property
     def time_to_sortie(self):
@@ -956,7 +947,7 @@ class CombatCore(CoreBase):
             gimmick_map_enum = MapEnum(gimmick_map_str).without_quest_and_node_enum
             if gimmick_map_enum == map:
                 if (
-                    self.sortie_map_stage
+                    self.available_maps[map.world_and_map].current_stage
                     >= self.gimmick_list[gimmick_map_str][
                         self.GIMMICK_MAP_STAGE_REQUIRE
                     ]

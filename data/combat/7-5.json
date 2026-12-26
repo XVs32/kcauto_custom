@@ -1,6 +1,11 @@
 {
   "world": 7,
   "subworld": 5,
+  "stages": [
+    "K",
+    "Q",
+    "T"
+  ],
   "panel": 1,
   "page": 2,
   "enemy_context": [
