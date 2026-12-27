@@ -79,6 +79,9 @@ python kcauto --help                                 # argparse only; does not s
 - Read new values through the config classes, and add each new key to the template configs
   (`template/configs/config_cui.json`, `configs/template/*.json`), the CUI schema
   (`kcauto/cui/schema/fields.py`) and the wiki (`wiki/docs/Ch5*.md`).
+- Exception: a value that only advanced users should change goes in `template/configs/system_config.json`,
+  `SYSTEM_KEYS` (`kcauto/config/system.py`) and the wiki, not in the CUI or `config_cui.json`. Read it
+  with `cfg.config.system["<module>.<setting>"]` when it is used, not at import.
 - Keep diffs small and focused. Do not reformat or refactor code you were not asked to touch.
 - `.gitignore` ignores `*.json` everywhere except `data/`, `template/`, `reference/` and a few listed
   paths. **A new JSON file elsewhere, such as `kcauto/cui/locales/*.json`, is silently left untracked**

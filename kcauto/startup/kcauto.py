@@ -123,9 +123,10 @@ class Kcauto(object):
 
             if exp.expedition.is_fleetswitch_needed():
                 if self._run_fleetswitch_logic("expedition") != 0:
-                    exp.expedition.timer.set(15 * 60)
+                    cooldown = cfg.config.system["expedition.switch_fail_cooldown"]
+                    exp.expedition.timer.set(cooldown * 60)
                     Log.log_warn(
-                        f"Failed to switch ships for self-balance expedition. Disabling expedition module for 15 minutes."
+                        f"Failed to switch ships for self-balance expedition. Disabling expedition module for {cooldown} minutes."
                     )
                     return False
 
@@ -485,7 +486,7 @@ class Kcauto(object):
 
     def _run_fleetswitch_logic(self, context):
 
-        retry_times = 2
+        retry_times = cfg.config.system["fleet_switcher.retry"]
 
         for i in range(retry_times):
             # The plan is made again on every try, as the state of the game may have changed
@@ -510,7 +511,7 @@ class Kcauto(object):
                 break
 
             Log.log_error(f"Failed to verify fleet equipment for {context}.")
-            if i == 0:
+            if i < retry_times - 1:
                 Log.log_msg(f"Re-executing fleet equipment switching for {context}...")
             else:
                 Log.log_warn(

@@ -14,8 +14,10 @@ from config.quest import ConfigQuest
 from config.factory import ConfigFactory
 from config.scheduler import ConfigScheduler
 from config.ship_rotation import ConfigShipRotation
+from config.system import ConfigSystem, system_keys_only
 from util.json_data import JsonData
 from util.logger import Log
+from util.template_file import load_user_json
 
 
 class Config(object):
@@ -31,6 +33,7 @@ class Config(object):
     quest = None
     factory = None
     scheduler = None
+    system = None
 
     def __init__(self):
         Log.log_success("Initializing kcauto.")
@@ -51,9 +54,15 @@ class Config(object):
         update = False
         config_json = self.load_json(self.cfg_path)
         initial_load = True
-        new_update_time = os.path.getmtime(self.cfg_path)
 
+        # Fix the user config before the system keys are added, as it may be written back
         self.compatibility_fix(config_json)
+        try:
+            config_json.update(system_keys_only(load_user_json(CONFIG_SYSTEM)))
+        except (OSError, ValueError) as e:
+            Log.log_error(f"Cannot read the system config: {e}")
+            return False
+        new_update_time = self._get_update_time()
 
         if self.general:
             initial_load = False
@@ -74,6 +83,7 @@ class Config(object):
             new_quest = ConfigQuest(config_json)
             new_factory = ConfigFactory(config_json)
             new_scheduler = ConfigScheduler(config_json)
+            new_system = ConfigSystem(config_json)
             update = True
         except Exception as e:
             Log.log_error(e)
@@ -97,6 +107,7 @@ class Config(object):
             self.quest = new_quest
             self.factory = new_factory
             self.scheduler = new_scheduler
+            self.system = new_system
             self.last_cfg_update_time = new_update_time
             return True
 
@@ -118,9 +129,17 @@ class Config(object):
 
         return True
 
+    def _get_update_time(self):
+        """Last modification times of the user config and the system config."""
+        system_path = JsonData.create_path(CONFIG_SYSTEM)
+        return (
+            os.path.getmtime(self.cfg_path),
+            os.path.getmtime(system_path) if os.path.exists(system_path) else None,
+        )
+
     @property
     def config_changed(self):
-        cfg_update_time = os.path.getmtime(self.cfg_path)
+        cfg_update_time = self._get_update_time()
         if cfg_update_time != self.last_cfg_update_time:
             Log.log_msg("Config last modification time changed.")
             return True

@@ -3,8 +3,6 @@ from random import choice
 import copy
 
 from constants import (
-    PASSIVE_TIME_INTERVAL,
-    OVERNIGHT_TIME_INTERVAL,
     EXPEDITION_DRUM_MODEL_ID,
     EXPEDITION_LANDING_CRAFT_MODEL_ID,
 )
@@ -552,13 +550,14 @@ class ExpeditionCore(CoreBase):
 
             configured = cfg.config.expedition.all_expeditions
             if ExpeditionEnum.AUTO in configured:
-                pooling_interval = 1 if com.combat.enabled else PASSIVE_TIME_INTERVAL
+                mode = "active" if com.combat.enabled else "passive"
             elif ExpeditionEnum.ACTIVE in configured:
-                pooling_interval = 1
+                mode = "active"
             elif ExpeditionEnum.PASSIVE in configured:
-                pooling_interval = PASSIVE_TIME_INTERVAL
+                mode = "passive"
             else:
-                pooling_interval = OVERNIGHT_TIME_INTERVAL
+                mode = "overnight"
+            pooling_interval = cfg.config.system[f"expedition.{mode}_interval"]
 
             ranked = rank_expeditions(
                 candidates, current, desire, pooling_interval=pooling_interval

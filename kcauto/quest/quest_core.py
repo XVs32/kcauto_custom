@@ -594,10 +594,11 @@ class QuestCore(CoreBase):
 
     def _reset_next_quest_reset_time(self):
         jst_time = KCTime.convert_to_jst(datetime.now())
+        minute = randint(*cfg.config.system["quest.reset_delay"])
         if jst_time.hour == 5:
-            temp_time = jst_time.replace(minute=randint(1, 5)) + timedelta(days=1)
+            temp_time = jst_time.replace(minute=minute) + timedelta(days=1)
         else:
-            temp_time = jst_time.replace(hour=5, minute=randint(1, 5))
+            temp_time = jst_time.replace(hour=5, minute=minute)
             if jst_time > temp_time:
                 temp_time += timedelta(days=1)
         self.quest_reset_time = KCTime.convert_from_jst(temp_time)

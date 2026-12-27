@@ -23,6 +23,11 @@ if __name__ == "__main__":
     else:
         from startup.kcauto_wrapper import kcauto_main
 
+        # config_core has circular imports, it must not be imported before startup
+        import config.config_core as config
+
+        Log.remove_old_logs(config.config.system["log.keep_days"])
+
         cfg = args.cfg_path if args.cfg_path else args.cfg
         Log.log_success(
             f"Initializing kcauto v{__version__} in command-line mode with "

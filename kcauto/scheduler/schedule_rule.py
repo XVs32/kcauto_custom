@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from random import randint
 
+import config.config_core as cfg
 from kca_enums.scheduler_slots import (
     SchedulerSlot0Enum,
     SchedulerSlot2Enum,
@@ -49,13 +50,14 @@ class ScheduleRule(object):
         if self.condition_type is SchedulerSlot0Enum.TIME:
             dt = datetime.now().replace(
                 hour=self.condition_time[0], minute=self.condition_time[1]
-            ) + timedelta(minutes=randint(0, 15))
+            ) + timedelta(minutes=randint(*cfg.config.system["scheduler.random_delay"]))
             if dt < datetime.now():
                 dt += timedelta(days=1)
         elif self.condition_type is SchedulerSlot0Enum.TIME_RUN:
             dt = datetime.now() + timedelta(
                 hours=self.condition_time[0],
-                minutes=self.condition_time[1] + randint(0, 15),
+                minutes=self.condition_time[1]
+                + randint(*cfg.config.system["scheduler.random_delay"]),
             )
         return dt
 
@@ -65,7 +67,8 @@ class ScheduleRule(object):
         if self.action_length:
             dt = datetime.now() + timedelta(
                 hours=self.action_length[0],
-                minutes=self.action_length[1] + randint(0, 15),
+                minutes=self.action_length[1]
+                + randint(*cfg.config.system["scheduler.random_delay"]),
             )
         return dt
 
