@@ -10,7 +10,7 @@ class RepairStats(StatsBase):
 
     def __init__(self, start_time):
         super().__init__(start_time)
-        Log.log_debug("Repair Stats module initialized.")
+        Log.log_debug_1("Repair Stats module initialized.")
 
     @property
     def repairs_done_ph(self):
@@ -29,11 +29,13 @@ class RepairStats(StatsBase):
             f"{self.repairs_done} repairs done "
             f"({self.repairs_done_ph:.2f}/hr) "
             f"/ {self.buckets_used} buckets used "
-            f"({self.buckets_used_ph:.2f}/hr)")
+            f"({self.buckets_used_ph:.2f}/hr)"
+        )
 
         if cfg.config.passive_repair.enabled:
             return_string += (
                 f" / {self.passive_repairs_done} passive repairs done "
-                f"({self.passive_repairs_done_ph:.2f}/hr)")
+                f"({self.passive_repairs_done_ph:.2f}/hr)"
+            )
 
         return return_string

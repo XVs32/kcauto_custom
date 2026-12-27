@@ -1,17 +1,10 @@
 import mss
-from PIL import Image
 import cv2
 import numpy as np
-import pyautogui
-import pytesseract
 from abc import ABC
 from datetime import datetime
 from random import randint
 from time import sleep
-
-
-# disable pyautogui failsafe when mouse moves to corner of screen
-pyautogui.FAILSAFE = False
 
 
 class ImageMatch(ABC):
@@ -20,52 +13,45 @@ class ImageMatch(ABC):
     """
 
     # path to tesseract if it does not exist in the path
-    TESSERACT_PATH = ''
+    TESSERACT_PATH = ""
     # mouse movement speed
     MOUSE_MOVE_SPEED = 0.2
     # time in seconds to wait between searching for an asset in the wait() and
     # wait_vanish methods().
     SCAN_RATE = 0.05
-    # assign the method for overriding the hover methods to this class
-    # variable. Should accept the parameters (region, x, y)
-    override_hover_method = None
-    # assign the callback method for hovers to this class variable. Should
-    # accept the parameters (region, x, y)
-    hover_callback = None
-    # assign the method for overriding the click methods to this class
-    # variable. Should accept the parameters (region, x, y, pad)
-    override_click_method = None
-    # assign the callback method for click to this class variable. Should
-    # accept the parameters (region, x, y)
-    click_callback = None
+    # Single input/capture entry point. util.interaction_backend.InteractionBackend
+    # registers itself here; every capture/hover/click/scroll below delegates to
+    # it, and the backend dispatches per interaction mode and converts
+    # coordinates inside each driver.
+    backend = None
 
     _captured = None
-    
+
     x = 0
     y = 0
     w = 0
     h = 0
+    # False: x/y are game coordinates. True: x/y are desktop coordinates,
+    # used by a full-monitor region and matches found inside one.
+    screen_space = False
+
+    def _tag_match(self, match):
+        match.screen_space = getattr(self, "screen_space", False)
+        return match
 
     def capture(self):
-        """Private method for capturing the defined region using MSS.
-        
-        Returns:
-            PIL.Image: object representing captured region.
+        """Capture this region through the interaction backend.
+
+        x/y/w/h are game coordinates (or desktop coordinates when
+        screen_space is True); the backend driver converts as needed.
         """
-        with mss.mss() as sct:
-            # Ensure all coordinates are integers and not None
-            # MSS uses {'top': y, 'left': x, 'width': w, 'height': h}
-            region = {
-                'top': int(self.y),
-                'left': int(self.x),
-                'width': int(self.w),
-                'height': int(self.h)
-            }
-            
-            screenshot = sct.grab(region)
-            
-            # Convert MSS screenshot to PIL Image
-            return Image.frombytes('RGB', screenshot.size, screenshot.bgra, 'raw', 'BGRX')
+        return self._require_backend().capture(self)
+
+    @classmethod
+    def _require_backend(cls):
+        if cls.backend is None:
+            raise RuntimeError("No interaction backend registered with pyvisauto.")
+        return cls.backend
 
     def _match_template(self, target, template=None, cached=False):
         """Private method for finding matches from either the target asset
@@ -94,8 +80,7 @@ class ImageMatch(ABC):
             capture_rgb = np.array(capture)
             self._captured = cv2.cvtColor(capture_rgb, cv2.COLOR_BGR2GRAY)
 
-        return cv2.matchTemplate(
-            self._captured, template, cv2.TM_CCOEFF_NORMED)
+        return cv2.matchTemplate(self._captured, template, cv2.TM_CCOEFF_NORMED)
 
     def shift_region(self, new_x, new_y):
         """Method for shifting the x and y coordinates of an existing region.
@@ -133,9 +118,16 @@ class ImageMatch(ABC):
         min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(match)
         if max_val < similarity:
             raise FindFailed(f"{target} not found in {self}!")
-        return Match(
-            target, self.x + max_loc[0], self.y + max_loc[1], len(template[0]),
-            len(template), max_val)
+        return self._tag_match(
+            Match(
+                target,
+                self.x + max_loc[0],
+                self.y + max_loc[1],
+                len(template[0]),
+                len(template),
+                max_val,
+            )
+        )
 
     def find_all(self, target, similarity, cached=False):
         """Method that finds all matches of the target asset within the region.
@@ -157,9 +149,18 @@ class ImageMatch(ABC):
         matches_filtered = np.where(matches >= similarity)
         match_list = []
         for match in zip(*matches_filtered[::-1]):
-            match_list.append(Match(
-                target, self.x + match[0], self.y + match[1], len(template[0]),
-                len(template), matches[match[1]][match[0]]))
+            match_list.append(
+                self._tag_match(
+                    Match(
+                        target,
+                        self.x + match[0],
+                        self.y + match[1],
+                        len(template[0]),
+                        len(template),
+                        matches[match[1]][match[0]],
+                    )
+                )
+            )
         return match_list
 
     def exists(self, target, similarity, cached=False):
@@ -208,7 +209,8 @@ class ImageMatch(ABC):
                 sleep(self.SCAN_RATE)
                 now = datetime.now()
         raise FindFailed(
-            f"{target} not found in {self} after waiting for {wait} seconds.")
+            f"{target} not found in {self} after waiting for {wait} seconds."
+        )
 
     def wait_vanish(self, target, wait, similarity):
         """Method that returns once the target asset no longer exists in the
@@ -234,76 +236,35 @@ class ImageMatch(ABC):
             sleep(self.SCAN_RATE)
             now = datetime.now()
         raise VanishFailed(
-            f"{target} still in {self} after waiting for {wait} seconds.")
+            f"{target} still in {self} after waiting for {wait} seconds."
+        )
 
     def hover(self, x=None, y=None):
-        """Method to hover over a random point within the region. If an
-        override_hover_method exists, it will be used instead of the default
-        pyautogui moveTo method. If a hover_callback is specified, it will be
-        called after the hover action.
-        """
-        
-        if x is None or y is None:
-            x = randint(self.x, self.x + self.w)
-            y = randint(self.y, self.y + self.h)
-
-        if self.override_hover_method:
-            self.override_hover_method(self, x, y)
-        else:
-            pyautogui.moveTo(x, y, self.MOUSE_MOVE_SPEED)
-
-        if self.hover_callback:
-            self.hover_callback(self, x, y)
+        """Hover over (x, y), or a random point within the region."""
+        self._require_backend().hover(self, x, y)
 
     def click(self, pad=(0, 0, 0, 0)):
-        """Method to click a random point within the region. If an
-        override_click_method exists, it will be used instead of the default
-        pyautogui moveTo and click methods. If a click_callback is specified,
-        it will be called after the click action.
+        """Click a random point within the region.
 
         Args:
-            pad (tuple, optional): Tuple specifying the offset of 
-                click area. The order is (x1, y1, x2, y2)
+            pad (tuple, optional): offset of click area, (x1, y1, x2, y2).
                 Defaults to (0, 0, 0, 0).
         """
-        x = randint(self.x + pad[0], self.x + self.w + pad[2])
-        y = randint(self.y + pad[1], self.y + self.h + pad[3])
+        self._require_backend().click(self, pad)
 
-        if self.override_click_method:
-            self.override_click_method(self, x, y, pad)
-        else:
-            pyautogui.moveTo(x, y, self.MOUSE_MOVE_SPEED)
-            pyautogui.click()
-
-        if self.click_callback:
-            self.click_callback(self, x, y)
-
-    def ocr(self, lang, config):
-        """Method for running Optical Character Recognition (OCR) on the region
-        using TesseractOCR. Tesseract must be installed separately and
-        available in your path, or the path to it must be specified in the
-        ImageMatch.TESSERACT_PATH class variable.
+    def scroll(self, pad=(0, 0, 0, 0), *, direction, amount=1):
+        """Scroll at a random point within the region.
 
         Args:
-            lang (str): language to OCR for (see pytesseract docs).
-            config (str): pytesseract config for OCR (see pytesseract docs).
-
-        Raises:
-            Exception: raised when tesseract is not available.
-
-        Returns:
-            str: result of OCR attempt.
+            pad (tuple, optional): offset of scroll area, (x1, y1, x2, y2).
+            direction (ScrollDirectionEnum): Scroll direction.
+            amount (int, optional): Number of scroll steps to perform.
         """
-        pytesseract.pytesseract.tesseract_cmd = self.TESSERACT_PATH
-        capture = self.capture()
-        try:
-            return pytesseract.image_to_string(
-                capture, lang=lang, config=config)
-        except pytesseract.pytesseract.TesseractNotFoundError:
-            raise Exception(
-                "tesseract is not installed or it's not in your path, "
-                "or you've not specified the path to tesseract in "
-                "ImageMatch.TESSERACT_PATH")
+        self._require_backend().scroll(self, pad, direction, amount)
+
+    def drag(self, end, pad=(0, 0, 0, 0)):
+        """Press at a random point here, release at a random point in end."""
+        self._require_backend().drag(self, end, pad)
 
     def save_screenshot(self, filename):
         """Method for saving a screenshot of the region to a file.
@@ -319,6 +280,9 @@ class Region(ImageMatch):
     """Class used to define a (search) region. Create a Region to visually
     search within it or to use other ImageMatch public methods.
     """
+
+    default_bounds = None
+
     def __init__(self, x=None, y=None, w=None, h=None):
         """Initialize a Region instance. Leave all parameters blank to create
         a region for the entire screen. Fill in all parameters otherwise.
@@ -336,12 +300,23 @@ class Region(ImageMatch):
                 specified.
         """
         self.MOUSE_MOVE_SPEED = Region.MOUSE_MOVE_SPEED
-        if x is None and y is None and w is None and h is None:
-            screen = pyautogui.size()
-            self.x = 0
-            self.y = 0
-            self.w = screen.width
-            self.h = screen.height
+        if (
+            x is None
+            and y is None
+            and w is None
+            and h is None
+            and Region.default_bounds is not None
+        ):
+            self.x, self.y, self.w, self.h = Region.default_bounds
+        elif x is None and y is None and w is None and h is None:
+            with mss.mss() as sct:
+                screen = sct.monitors[0]
+            self.x = screen["left"]
+            self.y = screen["top"]
+            self.w = screen["width"]
+            self.h = screen["height"]
+            # Full-monitor coordinates are desktop pixels, not game pixels.
+            self.screen_space = True
         else:
             if x is None or y is None or w is None or h is None:
                 raise ValueError("Parameters must be all or nothing.")
@@ -358,6 +333,7 @@ class Match(ImageMatch):
     """Class returned when an image asset search is successful. Not intended
     to be instantiated manually.
     """
+
     def __init__(self, name, x, y, w, h, similarity):
         self.MOUSE_MOVE_SPEED = Match.MOUSE_MOVE_SPEED
         self.name = name
@@ -370,12 +346,13 @@ class Match(ImageMatch):
     def __repr__(self):
         return (
             f"[ {self.name}: X:{self.x}, Y:{self.y}, W:{self.w}, H:{self.h}, "
-            f"{self.similarity:.5f} ]")
+            f"{self.similarity:.5f} ]"
+        )
 
 
 class FindFailed(Exception):
-    """Raised when an asset could not be found on screen.
-    """
+    """Raised when an asset could not be found on screen."""
+
     pass
 
 
@@ -383,4 +360,5 @@ class VanishFailed(Exception):
     """Raised when an asset expected to disappear does not disappear by the
     timeout time.
     """
+
     pass

@@ -1,0 +1,191 @@
+name: Release build
+
+# How to release:
+#   1. Set kcauto/version.py (e.g. "4.2.0-beta") and merge it into develop.
+#   2. Tag that commit and push the tag:  git tag v4.2.0 <commit> && git push origin v4.2.0
+#   3. This workflow builds Linux and Windows with the tool/execution_packer scripts,
+#      smoke-tests the archives and attaches kcauto_custom_linux.tar.gz and
+#      kcauto_custom_windows.zip to a DRAFT release for the tag.
+#   4. Edit the release notes on GitHub and publish.
+#
+# Pull requests that touch the packaging only build and smoke-test.
+# "Run workflow" (workflow_dispatch) builds any branch; the archives are kept as run artifacts.
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "tool/execution_packer/**"
+      - ".github/workflows/release.yml"
+      - "requirements.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.13"
+  # Linux builds only run on systems with at least the glibc they were built against, so
+  # the Linux build runs in a Debian 12 container (glibc 2.36) instead of on the runner's
+  # Ubuntu (24.04: 2.39, 26.04: newer). The check step fails if the bundle needs more.
+  LINUX_MAX_GLIBC: "2.36"
+
+jobs:
+  build:
+    name: Build (${{ matrix.os_name }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_name: linux
+            runner: ubuntu-latest
+            # Official Python image: shared libpython, Tk and binutils (objdump) included
+            container: python:3.13-bookworm
+            archive: kcauto_custom_linux.tar.gz
+          - os_name: windows
+            runner: windows-latest
+            container: ""
+            archive: kcauto_custom_windows.zip
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The folder name becomes the archive name (kcauto_custom_linux / kcauto_custom_windows)
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: kcauto_custom_${{ matrix.os_name }}
+          persist-credentials: false
+
+      - name: Check tag matches kcauto/version.py
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: kcauto_custom_${{ matrix.os_name }}
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' kcauto/version.py)
+          echo "tag: $tag, version.py: $version"
+          # Compare X.Y.Z only: version.py usually carries a suffix such as -beta
+          if [ -z "$version" ] || [ "${tag%%-*}" != "${version%%-*}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match kcauto/version.py ($version)"
+            exit 1
+          fi
+
+      # Linux uses the Python of the container image
+      - name: Set up Python
+        if: matrix.os_name == 'windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: kcauto_custom_${{ matrix.os_name }}/requirements.txt
+
+      # opencv-python loads libGL/glib at import; the slim parts of the image lack libGL,
+      # and PyInstaller cannot collect cv2 properly if it fails to import
+      - name: Install system libraries (Linux)
+        if: matrix.os_name == 'linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+
+      - name: Install requirements
+        run: |
+          python -m pip install -r kcauto_custom_${{ matrix.os_name }}/requirements.txt
+          python -c "import cv2, numpy; print('cv2', cv2.__version__, 'numpy', numpy.__version__)"
+
+      # The pack scripts find no .venv here and use the python set up above
+      - name: Build and pack (Linux)
+        if: matrix.os_name == 'linux'
+        working-directory: kcauto_custom_linux/tool/execution_packer
+        run: bash pack_linux.sh
+
+      - name: Build and pack (Windows)
+        if: matrix.os_name == 'windows'
+        shell: cmd
+        run: |
+          call kcauto_custom_windows\tool\execution_packer\pack_windows.bat
+          if errorlevel 1 exit /b 1
+
+      # Only argument parsing / key listing: neither starts the bot
+      - name: Smoke test (Linux)
+        if: matrix.os_name == 'linux'
+        run: |
+          mkdir smoke
+          tar xzf kcauto_custom_linux.tar.gz -C smoke
+          cd smoke/kcauto_custom_linux
+          ./bin/kcauto_custom/kcauto_custom --help
+          ./kcauto_cui --show-keys
+
+      - name: Check glibc requirement (Linux)
+        if: matrix.os_name == 'linux'
+        working-directory: smoke/kcauto_custom_linux
+        run: |
+          # kcauto_cui is a one-file build of the same environment, so bin/ is representative
+          needed=$(find bin -type f \( -name '*.so*' -o -perm -u+x \) -exec objdump -T {} + 2>/dev/null \
+            | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -n 1)
+          echo "Highest glibc version required: $needed (allowed: $LINUX_MAX_GLIBC)"
+          if [ -z "$needed" ] || [ "$(printf '%s\n%s\n' "$needed" "$LINUX_MAX_GLIBC" | sort -V | tail -n 1)" != "$LINUX_MAX_GLIBC" ]; then
+            echo "::error::The Linux build needs glibc $needed, newer than $LINUX_MAX_GLIBC"
+            exit 1
+          fi
+
+      - name: Smoke test (Windows)
+        if: matrix.os_name == 'windows'
+        shell: pwsh
+        run: |
+          Expand-Archive kcauto_custom_windows.zip -DestinationPath smoke
+          Set-Location smoke/kcauto_custom_windows
+          ./bin/kcauto_custom/kcauto_custom.exe --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./kcauto_cui.exe --show-keys
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          if is_draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null); then
+            if [ "$is_draft" != "true" ]; then
+              echo "::error::Release $TAG is already published; not replacing its archives"
+              exit 1
+            fi
+            echo "Draft release $TAG exists; replacing its archives"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            prerelease=""
+            case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+            gh release create "$TAG" dist/* --draft --verify-tag --title "$TAG" --generate-notes $prerelease
+          fi

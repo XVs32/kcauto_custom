@@ -10,7 +10,7 @@ class ExpeditionStats(StatsBase):
 
     def __init__(self, start_time):
         super().__init__(start_time)
-        Log.log_debug("Expedition Stats module initialized.")
+        Log.log_debug_1("Expedition Stats module initialized.")
 
     @property
     def expeditions_sent_ph(self):
@@ -30,6 +30,7 @@ class ExpeditionStats(StatsBase):
                 f"{self.expeditions_sent} Expeditions sent "
                 f"({self.expeditions_sent_ph:.2f}/hr) / "
                 f"{self.expeditions_received} Expeditions received "
-                f"({self.expeditions_received_ph:.2f}/hr)")
+                f"({self.expeditions_received_ph:.2f}/hr)"
+            )
 
         return return_string

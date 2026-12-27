@@ -13,15 +13,12 @@ from config.pvp import ConfigPvP
 from config.quest import ConfigQuest
 from config.factory import ConfigFactory
 from config.scheduler import ConfigScheduler
-from config.ship_switcher import ConfigShipSwitcher
+from config.ship_rotation import ConfigShipRotation
 from util.json_data import JsonData
 from util.logger import Log
 
 
 class Config(object):
-    
-    
-    
     cfg_path = None
     last_cfg_update_time = None
     general = None
@@ -29,7 +26,7 @@ class Config(object):
     pvp = None
     combat = None
     event_reset = None
-    ship_switcher = None
+    ship_rotation = None
     passive_repair = None
     quest = None
     factory = None
@@ -41,7 +38,7 @@ class Config(object):
             self.cfg_path = arg.args.parsed_args.cfg_path
         else:
             cfg_file = arg.args.parsed_args.cfg
-            self.cfg_path = JsonData.create_path(f'configs|{cfg_file}.json')
+            self.cfg_path = JsonData.create_path(f"configs|{cfg_file}.json")
         self.initialize_config()
         if not self.general:
             Log.log_error("Error loading config.")
@@ -55,7 +52,7 @@ class Config(object):
         config_json = self.load_json(self.cfg_path)
         initial_load = True
         new_update_time = os.path.getmtime(self.cfg_path)
-        
+
         self.compatibility_fix(config_json)
 
         if self.general:
@@ -63,17 +60,16 @@ class Config(object):
             if config_json != self.general._config:
                 Log.log_msg("Changes detected from previous config load.")
             else:
-                Log.log_debug("No change from previous config load.")
+                Log.log_debug_1("No change from previous config load.")
                 self.last_cfg_update_time = new_update_time
                 return False
-
         try:
             new_general = ConfigGeneral(config_json)
             new_expedition = ConfigExpedition(config_json)
             new_pvp = ConfigPvP(config_json)
             new_combat = ConfigCombat(config_json)
             new_event_reset = ConfigEventReset(config_json)
-            new_ship_switcher = ConfigShipSwitcher(config_json)
+            new_ship_rotation = ConfigShipRotation(config_json)
             new_passive_repair = ConfigPassiveRepair(config_json)
             new_quest = ConfigQuest(config_json)
             new_factory = ConfigFactory(config_json)
@@ -96,28 +92,30 @@ class Config(object):
             self.pvp = new_pvp
             self.combat = new_combat
             self.event_reset = new_event_reset
-            self.ship_switcher = new_ship_switcher
+            self.ship_rotation = new_ship_rotation
             self.passive_repair = new_passive_repair
             self.quest = new_quest
             self.factory = new_factory
             self.scheduler = new_scheduler
             self.last_cfg_update_time = new_update_time
             return True
-        
+
     def compatibility_fix(self, current_config):
         """Check if the config is compatible with the current version of kcauto."""
-        
+
         default_config = self.load_json(CONFIG_DEFAULT)
-        
+
         write_back_needed = False
         for key in default_config:
             if key not in current_config:
-                Log.log_error(f"Missing item {key} in config, use value {default_config[key]} from default config.")
+                Log.log_error(
+                    f"Missing item {key} in config, use value {default_config[key]} from default config."
+                )
                 current_config[key] = default_config[key]
                 write_back_needed = True
         if write_back_needed:
             JsonData.dump_json(current_config, self.cfg_path)
-        
+
         return True
 
     @property
@@ -127,8 +125,9 @@ class Config(object):
             Log.log_msg("Config last modification time changed.")
             return True
         return False
-    
+
     def set_combat(self, obj):
         self.combat = obj
+
 
 config = Config()

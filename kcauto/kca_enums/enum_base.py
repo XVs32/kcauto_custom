@@ -17,13 +17,7 @@ class EnumBase(Enum):
         return next(iter(cls.__members__.items()))
 
     @classmethod
-    def display_name_to_enum(cls, display_name):
-        for member in cls:
-            if member.display_name == display_name:
-                return member
-
-    @classmethod
-    def display_name_to_value(cls, display_name):
-        for member in cls:
-            if member.display_name == display_name:
-                return member.value
+    def get_by_value(cls, value):
+        if cls.contains_value(value):
+            return cls(value)
+        return cls.get_default()

@@ -1,0 +1,39 @@
+{
+  "_comment": "Merge into cui/locales/ja.json: add 'fields' and 'messages' entries, delete the 'remove' entries.",
+  "fields": {
+    "ship_rotation.enabled": {
+      "label": "艦娘ローテーション",
+      "help": "艦娘ローテーションを有効にするかどうか。ルールは選択した profile から読み込まれます。"
+    },
+    "ship_rotation.profile": {
+      "label": "ルール profile",
+      "help": "configs/ship_rotation_profiles.json のどの profile を使うか。一覧はこのファイルから読み込まれます(自分のコピーがない場合は template/configs/ship_rotation_profiles.json)。"
+    }
+  },
+  "messages": {
+    "cannot read {file}: {error}": "{file} を読み込めません: {error}",
+    "{file}: the top level must be an object of profiles": "{file}: 最上位は profile 名をキーとするオブジェクトである必要があります",
+    "{file}: profile {name} must be a non-empty list of variants": "{file}: profile {name} は空でない variant のリストである必要があります",
+    "ship_switcher.enabled / ship_switcher.profile are now ship_rotation.enabled / ship_rotation.profile; your settings were kept": "ship_switcher.enabled / ship_switcher.profile は ship_rotation.enabled / ship_rotation.profile に名称変更されました。設定は引き継がれています",
+    "ship_switcher.slots is no longer supported and was removed; choose a profile instead": "ship_switcher.slots は廃止されたため削除しました。代わりに profile を選択してください",
+    "must be a non-empty string": "空でない文字列である必要があります",
+    "Ship rotation profiles file not found ({files})": "艦娘ローテーションの profile ファイルが見つかりません({files})",
+    "Profile {name} is not in {file}; available: {names}": "profile {name} は {file} にありません。利用可能: {names}",
+    "Ship rotation and passive repair are off while combat is enabled": "戦闘が有効な間、艦娘ローテーションと自動入渠はオフになります",
+    "Combat is off: ship rotation and passive repair were turned on": "戦闘をオフにしました: 艦娘ローテーションと自動入渠をオンにしました"
+  },
+  "remove": {
+    "fields": [
+      "ship_switcher.enabled",
+      "ship_switcher.profile",
+      "ship_switcher.slots"
+    ],
+    "messages": [
+      "Akashi repair is off while combat is enabled",
+      "Combat is off: Akashi repair and passive repair were turned on",
+      "Ship switcher rules file not found ({files})",
+      "Ship switcher is off while combat is enabled",
+      "Combat is off: ship switcher and passive repair were turned on"
+    ]
+  }
+}

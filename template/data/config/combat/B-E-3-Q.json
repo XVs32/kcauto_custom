@@ -1,0 +1,17 @@
+{
+  "combat.fleet_mode": "strike",
+  "combat.node_selects": [
+    "B>C"
+  ],
+  "combat.node_formations": [
+    "G:vanguard"
+  ],
+  "combat.lbas_groups": [
+    1,
+    2
+  ],
+  "combat.lbas_group_1_nodes": [
+    "Q",
+    "Q"
+  ]
+}
