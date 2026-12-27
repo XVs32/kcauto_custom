@@ -284,7 +284,7 @@ class Kcauto(object):
             # @todo fix sortie queue map name
             cfg.config.combat._sortie_map = com.combat.get_sortie_queue()[0]
 
-            com.combat.load_map_data(cfg.config.combat.sortie_map)
+            com.combat.map_data = com.combat.get_map_data(cfg.config.combat.sortie_map)
             if com.combat.map_data.is_multi_stage:
                 nav.navigate.to("combat")
                 cfg.config.combat._sortie_map = com.combat.resolve_multi_stage(

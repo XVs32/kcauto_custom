@@ -136,7 +136,7 @@ class CombatCore(CoreBase):
             if quest_name_len > 1:
                 value = value[: -quest_name_len - 1]
 
-            self.load_map_data(MapEnum(value))
+            self.map_data = self.get_map_data(MapEnum(value))
             self.set_next_sortie_time()
         else:
             raise ValueError(
@@ -157,7 +157,7 @@ class CombatCore(CoreBase):
                 event_map_delta = api_id - event_map_id_start + 1
                 map_enum = MapEnum(f"B-E-{event_map_delta}")
 
-            map_data = self._get_map_data(map_enum)
+            map_data = self.get_map_data(map_enum)
             map_data.update_from_api(map_info)
             self.available_maps[map_enum.world_and_map] = map_data
 
@@ -228,14 +228,11 @@ class CombatCore(CoreBase):
         map_data = self.available_maps.get(cfg.config.combat.sortie_map.world_and_map)
         return map_data is not None and map_data.cleared
 
-    def _get_map_data(self, sortie_map: MapEnum) -> MapData:
+    def get_map_data(self, sortie_map: MapEnum) -> MapData:
         key = sortie_map.world_and_map
         if key not in self.all_map_data:
             self.all_map_data[key] = MapData(sortie_map)
         return self.all_map_data[key]
-
-    def load_map_data(self, sortie_map):
-        self.map_data = self._get_map_data(sortie_map)
 
     def resolve_multi_stage(self, target: MapEnum) -> MapEnum:
         """
