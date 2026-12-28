@@ -56,6 +56,22 @@ _You have to deal with Noro6 but full access to all features._
     * or, run `./kcauto.bin --cfg <your_config_name>` to specify your own config file  
       (note that you do not need to add `.json` here)
 
+### Updating
+When a new version is out, `kcauto_cui` asks whether you want to install it.
+
+* `Install and quit`: downloads and installs it, then closes.  
+  **It does not restart by itself, please start `kcauto_cui` again.**
+* `Later`: asks again next time
+* `Skip this version`: stays quiet until the next version
+* `Do not ask again`: turns the check off, press `i` on the dashboard to check by yourself  
+  (to turn it back on, set `"update_check": true` in `configs/cui_prefs.json`)
+
+Your settings and the config files you edited are kept.  
+If we changed a file you edited as well, our version is saved next to it as `<file name>.new`.  
+Other edited files (ex. `data/quests/quests.json`) are replaced, you can find yours in `update_backup`.
+
+v4.1.0 and older can't update by themselves, please download the new version one last time.
+
 ### Expert
 _Tweak everything from config file like a pro. Not for kid._
 

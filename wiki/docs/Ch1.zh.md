@@ -54,6 +54,22 @@ _You need to do this no matter what_
     * 或執行 `./kcauto.bin --cfg <你的設定檔名稱>` 來指定自訂設定檔  
       （注意：此處無需輸入副檔名 `.json`）
 
+### 更新 (Updating)
+有新版本時，`kcauto_cui` 會詢問是否要安裝。
+
+* `Install and quit`：下載並安裝新版本，然後關閉程式。  
+  **程式不會自動重新啟動，請自行再次執行 `kcauto_cui`。**
+* `Later`：下次啟動時再詢問
+* `Skip this version`：略過此版本，直到下一個版本推出
+* `Do not ask again`：關閉更新檢查，之後可在儀表板按 `i` 自行檢查  
+  （想重新開啟的話，請在 `configs/cui_prefs.json` 設定 `"update_check": true`）
+
+你的設定，以及你修改過的設定檔都會保留。  
+如果新版本也更新了你修改過的檔案，新版的內容會以 `<檔名>.new` 存放在旁邊。  
+其他修改過的檔案（例如 `data/quests/quests.json`）會被取代，你的版本可以在 `update_backup` 找到。
+
+v4.1.0 或更舊的版本無法自動更新，請最後一次手動下載新版本。
+
 ### 專家 (Expert)
 *從設定檔直接調整各種細部設定。非新手向。*
 

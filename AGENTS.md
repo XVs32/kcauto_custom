@@ -62,8 +62,8 @@ Checks that are safe to run:
 python kcauto --help                                 # argparse only; does not start the bot
 ```
 
-- There is currently **no `tests/` directory**, even though `kcauto/cui/README.md` mentions one. If you
-  add tests, keep them free of screen, browser and game access, and use `unittest`, as that README describes.
+- `tests/` only covers the self-updater so far: `.venv/bin/python3 -m unittest discover -s tests -t .`.
+  Keep new tests free of screen, browser and game access, and use `unittest`.
 - The CUI can be opened with `python kcauto/kcauto_cui.py`. Do not pass `--autostart`.
 
 ## Code conventions

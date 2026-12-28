@@ -1,5 +1,6 @@
 {
   "lang": "en",
   "debug": false,
+  "update_check": true,
   "keys": {}
 }

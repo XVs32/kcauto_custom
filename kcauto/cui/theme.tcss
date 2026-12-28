@@ -132,12 +132,12 @@ ModuleCard.off:focus {
 }
 
 /* ---- quit confirmation --------------------------------------------------------- */
-ConfirmQuit, ConfirmApply {
+ConfirmQuit, ConfirmApply, OfferUpdate, UpdateProgress {
     align: center middle;
     background: rgba(0, 0, 0, 0.55);
 }
 
-#quit-dialog, #apply-dialog {
+#quit-dialog, #apply-dialog, #update-dialog {
     width: 46;
     height: auto;
     padding: 1 2;

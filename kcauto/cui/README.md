@@ -23,6 +23,8 @@ Run it from the project root: the CUI starts kcauto from the current working dir
 | `--lang CODE` | editor language: `en` (default), `zh_TW`, `ja` |
 | `--autostart` | start kcauto right after opening (off by default) |
 | `--debug-output` | start in debug mode: kcauto is started with `--debug-output` (see below) |
+| `--no-update-check` | do not look for a new release on start-up |
+| `--install-update ARCHIVE` | install a downloaded release archive over this (packaged) installation and exit |
 
 ## Tests
 
@@ -50,6 +52,7 @@ python -m unittest discover -s tests -t . -v
 | `l` | focus the log; when the log is hidden by the layout, show it full screen |
 | ↓ past the last box | with the log hidden by the layout, shows it full screen and focuses it (so the arrow keys alone can always reach the log, and with it *apply*); ← or ↑ at the top leaves again |
 | Esc | leave the log / full-screen log |
+| `i` | check for updates; when a new version is known, offer to install it (see *Updates*) |
 | `t` | choose the editor language |
 | `q` | quit; asks when there are unsaved changes (**save and quit** / discard / cancel) or kcauto is running. The question is answered with ↑ / ↓ + Enter, a click, or `s` / `d` / Esc |
 
@@ -281,7 +284,7 @@ Add a `keys` section to `configs/cui_prefs.json` with only the keys you want to 
 
 | Action id | Default | Where |
 |---|---|---|
-| `quit` `pause` `log` `language` `toggle` `debug` | `q space l t \ d` | dashboard |
+| `quit` `pause` `log` `language` `toggle` `debug` `update` | `q space l t \ d i` | dashboard |
 | `module.combat` `.expedition` `.pvp` `.quest` `.scheduler` `.factory` `.passive_repair` `.ship_rotation` `.event_reset` `.general` | `c e p u s f r h v g` | dashboard and editor |
 | `module.other` | `o` | editor only (unknown keys) |
 | `editor.reset_default` `editor.undo` `editor.search` `editor.module_prev` `editor.module_next` | `d z / [ ]` | editor |
@@ -306,6 +309,8 @@ settings). It is layered like `config_cui.json`: **code defaults ← `template/c
 |---|---|
 | `lang` | editor language code (`en`, `zh_TW`, `ja`, ...); written by the `t` menu |
 | `debug` | `true` = start kcauto with `--debug-output`; written by the `d` key |
+| `update_check` | `false` = do not look for a new release on start-up; written by "Do not ask again" |
+| `skip_update` | a version that is not offered; written by "Skip this version" |
 | `keys` | shortcut overrides (see below); merged entry by entry with the template's `keys` |
 
 - Without `configs/cui_prefs.json` the template is used as it is. The CUI creates the user file the first time
@@ -313,6 +318,28 @@ settings). It is layered like `config_cui.json`: **code defaults ← `template/c
 - Everything the user file does not mention comes from the template, so a template shipped with the release can
   carry site-wide defaults (a language, a few shortcut keys) that users override in their own file.
 - A broken file is skipped and reported (shortcut problems appear in the log on start-up); unknown keys are kept.
+
+## Updates
+
+On start-up the CUI asks GitHub for the latest release (no drafts or prereleases; only `X.Y.Z` is compared, so every
+release must raise it). For a newer one it offers **Install and quit**, **Later** (selected first), **Skip this version**
+and **Do not ask again**. A source checkout is only told to run `git pull`. Being offline is silent.
+
+Installing downloads the archive into `.update/`, checks its SHA-256, stops kcauto, closes the UI and swaps the files.
+**The CUI does not restart by itself**; a message in the terminal says so. An interrupted install is rolled back at the
+next start. The code is `updater.py` (no UI), the dialogs are in `app.py`.
+
+`release_manifest.json` (written by `tool/execution_packer/make_manifest.py`) holds the hash of every shipped file, which
+shows what the user edited:
+
+| File | Not edited | Edited by the user |
+|---|---|---|
+| `USER_FILES` in `updater.py`: `configs/`, `data/config/`, `data/quests/*_priority.json`, `expedition_preset.json`, `ignore_equipment.json` | replaced | kept; our new version is saved as `<name>.new` |
+| any other shipped file | replaced | replaced; the user's copy goes to `update_backup/<old version>/` |
+| not shipped (`config_cui.json`, logs, `data/temp`, ...) | never touched | never touched |
+
+An edited file that did not change between the two releases is left alone. A file dropped from the release is deleted
+only when it was not edited. When you ship a new file that users are meant to edit, add it to `USER_FILES`.
 
 ## Languages
 

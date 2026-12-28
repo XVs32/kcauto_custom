@@ -69,5 +69,9 @@ data/temp/
 /data/equipment/ignore_equipment.json
 /data/factory/
 
+# self-update (kcauto/cui/updater.py)
+.update/
+update_backup/
+
 # debug
 debug/*

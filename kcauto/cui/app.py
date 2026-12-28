@@ -12,6 +12,7 @@ Keys
                   waiting, otherwise apply = confirm, save the config, then (re)start kcauto
     l             focus the log (not shown in the hint bar); when the log is hidden, show it full screen
     d             toggle debug output
+    i             check for updates / install the new version
     esc           leave the log / full-screen log
     q             quit (offers: save and quit / discard / cancel)
 """
@@ -19,6 +20,7 @@ Keys
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections import deque
 from pathlib import Path
 
@@ -32,7 +34,7 @@ from textual.screen import ModalScreen
 from textual.widget import Widget
 from textual.widgets import Static
 
-from . import i18n, keymap, prefs
+from . import i18n, keymap, prefs, updater
 from .editor.dialogs import ChoiceDialog
 from .editor.screen import EditorScreen
 from .layout import (
@@ -209,11 +211,99 @@ class ConfirmApply(ModalScreen[bool]):
         self.dismiss(choice == "yes")
 
 
+class OfferUpdate(ModalScreen[str]):
+    """A new release is available. Returns 'install' / 'later' / 'skip' / 'never'.
+
+    It can open by itself while the user is typing, so "Later" is selected first: a stray Enter installs nothing.
+    """
+
+    BINDINGS = [
+        Binding("up", "select(-1)", "Up", show=False),
+        Binding("down", "select(1)", "Down", show=False),
+        Binding("enter", "activate", "Select"),
+        Binding("escape", "choose('later')", "Later"),
+    ]
+    OPTIONS = (
+        ("Install and quit", "install"),
+        ("Later", "later"),
+        ("Skip this version", "skip"),
+        ("Do not ask again", "never"),
+    )
+
+    def __init__(self, release: updater.Release, current: str) -> None:
+        super().__init__()
+        self.release = release
+        self.current = current
+        self.selected = 1
+        self._labels: list[ClickLabel] = []
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="update-dialog"):
+            yield Static(
+                Text(f"v{self.release.version} is available\n", style="bold #e5c07b")
+            )
+            yield Static(
+                Text(
+                    f"You have v{self.current}. Download: {self.release.size >> 20} MB.\n"
+                    "Installing stops kcauto and closes this window. "
+                    "You then have to start kcauto_cui again yourself.\n",
+                    style="#9aa0a6",
+                )
+            )
+            self._labels = [
+                ClickLabel(self._option_text(n), choice)
+                for n, (_, choice) in enumerate(self.OPTIONS)
+            ]
+            yield from self._labels
+            yield Static(Text("\n↑↓ select   enter confirm", style="#6b7280"))
+
+    def _option_text(self, index: int) -> Text:
+        label = self.OPTIONS[index][0]
+        if index == self.selected:
+            return Text(f" ▶ {label:<26}", style="bold #0f1115 on #e5c07b")
+        return Text(f"   {label:<26}")
+
+    def action_select(self, step: int) -> None:
+        self.selected = max(0, min(len(self.OPTIONS) - 1, self.selected + step))
+        for n, label in enumerate(self._labels):
+            label.update(self._option_text(n))
+
+    def action_activate(self) -> None:
+        self.dismiss(self.OPTIONS[self.selected][1])
+
+    def action_choose(self, choice: str) -> None:
+        self.dismiss(choice)
+
+
+class UpdateProgress(ModalScreen[None]):
+    """Shown while the new release is downloaded and unpacked; kcauto keeps running. Esc cancels."""
+
+    BINDINGS = [Binding("escape", "choose('cancel')", "Cancel")]
+
+    def __init__(self, version: str, cancel: threading.Event) -> None:
+        super().__init__()
+        self.version = version
+        self.cancel = cancel
+        self._line = Static("Starting ...")
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="update-dialog"):
+            yield Static(Text(f"Updating to v{self.version}\n", style="bold #e5c07b"))
+            yield self._line
+            yield Static(Text("\nesc cancel", style="#6b7280"))
+
+    def show(self, message: str) -> None:
+        self._line.update(message)
+
+    def action_choose(self, choice: str) -> None:
+        self.cancel.set()
+        self.show("Cancelling ...")
+
+
 _KEYS = keymap.active()  # loaded once at start-up (see keymap.py)
 
 
 class KcautoCui(App):
-
     # Nothing on screen may be selected by dragging / double clicking (a plain click used to highlight text all
     # the time); the log box has its own selection, see widgets/logbox.py.
     ALLOW_SELECT = False
@@ -242,6 +332,7 @@ class KcautoCui(App):
         Binding("escape", "leave_log", "Back", show=False),
         Binding(_KEYS.binding_key("toggle"), "toggle_focused", "Toggle", show=False),
         Binding(_KEYS.binding_key("debug"), "toggle_debug", "Debug", show=False),
+        Binding(_KEYS.binding_key("update"), "update", "Update", show=False),
         Binding("enter", "edit_focused", "Edit", show=False),
         Binding("up", "move_focus(0,-1)", "Up", show=False),
         Binding("down", "move_focus(0,1)", "Down", show=False),
@@ -264,8 +355,15 @@ class KcautoCui(App):
         runner: Runner | None = None,
         *,
         autostart: bool = False,
+        update_check: bool = False,
+        notes: tuple[str, ...] = (),
     ) -> None:
         super().__init__()
+        self.update_check = update_check
+        self.start_notes = notes  # shown in the log on start-up
+        self._root = Path.cwd()  # the updater works on the project root
+        self._release: updater.Release | None = None
+        self._update_cancel = threading.Event()
         self.store = store
         self.runner = runner or Runner(config_name=Path(store.path).stem)
         self.runner.on_log = self._on_runner_log
@@ -312,12 +410,19 @@ class KcautoCui(App):
                 severity="warning",
                 timeout=6,
             )
+        for note in self.start_notes:
+            log.add(LOG_SYSTEM, note)
+        if updater.is_packaged():
+            self._thread(self._finish_update)
+        if self.update_check:
+            self._thread(self._check_update, False)
         self.set_interval(1.0, self._tick)
         if self.autostart:
             self._spawn(self._do_restart())
 
     def on_unmount(self) -> None:
         self.store.unsubscribe(self._on_store_change)
+        self._update_cancel.set()
         self.runner.kill_now()  # never leave an orphan process behind, however we exit
 
     def on_resize(self, event: events.Resize) -> None:
@@ -347,8 +452,10 @@ class KcautoCui(App):
         if len(self.screen_stack) > 1:
             if isinstance(screen, ConfirmApply):
                 screen.action_choose("no")
-            elif isinstance(screen, ConfirmQuit):
+            elif isinstance(screen, (ConfirmQuit, UpdateProgress)):
                 screen.action_choose("cancel")
+            elif isinstance(screen, OfferUpdate):
+                screen.action_choose("later")
             elif hasattr(screen, "action_close"):  # EditorScreen
                 screen.action_close()
             elif hasattr(screen, "action_cancel"):  # every editor dialog
@@ -703,12 +810,159 @@ class KcautoCui(App):
     async def _send_enter(self) -> None:
         await self.runner.send_enter()
 
-    async def _shutdown(self) -> None:
+    async def _stop_and_exit(self, result: Path | None = None) -> None:
         try:
             async with self._runner_lock:
                 await self.runner.stop()
         finally:
-            self.exit()  # leave even if stopping failed; on_unmount will kill again as a safeguard
+            self.exit(
+                result
+            )  # leave even if stopping failed; on_unmount will kill again as a safeguard
+
+    # ------------------------------------------------------------------ #
+    # updates (see updater.py): the network and disk work runs in daemon threads, so quitting never waits for it
+    # ------------------------------------------------------------------ #
+    def _thread(self, target, *args) -> None:
+        threading.Thread(target=target, args=args, daemon=True).start()
+
+    def _from_thread(self, callback, *args) -> None:
+        try:
+            self.call_from_thread(callback, *args)
+        except RuntimeError:  # the app has ended in the meantime
+            pass
+
+    def _finish_update(self) -> None:
+        try:
+            info = updater.finish(self._root)
+        except (updater.UpdateError, OSError) as exc:
+            self._from_thread(self._on_runner_log, LOG_SYSTEM, f"Update: {exc}")
+            return
+        if info is not None:
+            lines = [f"kcauto_custom was updated to v{info['new_version']}"]
+            for line in lines + updater.result_lines(info):
+                self._from_thread(self._on_runner_log, LOG_SYSTEM, line)
+
+    def _check_update(self, asked: bool) -> None:
+        """asked: the user pressed the key, so "nothing new" and problems are reported too."""
+        try:
+            release = updater.check()
+        except updater.UpdateError as exc:
+            if asked:
+                self._from_thread(self._update_problem, str(exc))
+            return
+        self._from_thread(self._on_release, release, asked)
+
+    def _update_problem(self, message: str) -> None:
+        self._on_runner_log(LOG_SYSTEM, message)
+        self.notify(message, severity="error", timeout=8, markup=False)
+
+    def _on_release(self, release: updater.Release | None, asked: bool) -> None:
+        if release is None:
+            if asked:
+                self.notify("You have the latest version", timeout=4)
+            return
+        if not asked and prefs.load_value("skip_update") == release.version:
+            return
+        self._release = release
+        bar = self._dash.query_one(StatusBar)
+        bar.update_version = release.version
+        bar.refresh_from(self.store)
+        if not updater.is_packaged():
+            message = f"v{release.version} is available: run git pull"
+            self._on_runner_log(LOG_SYSTEM, message)
+            self.notify(message, timeout=6)
+            return
+        self._on_runner_log(
+            LOG_SYSTEM,
+            f"v{release.version} is available: press {_KEYS.key('update')} to install it",
+        )
+        if not self._modal_open():
+            self._offer_update()
+
+    def action_update(self) -> None:
+        if self._modal_open():
+            return
+        if self._release is not None and updater.is_packaged():
+            self._offer_update()
+            return
+        self.notify("Checking for updates ...", timeout=2)
+        self._thread(self._check_update, True)
+
+    def _offer_update(self) -> None:
+        self.push_screen(
+            OfferUpdate(self._release, updater.current_version()),
+            self._on_update_choice,
+        )
+
+    def _on_update_choice(self, choice: str | None) -> None:
+        key = _KEYS.key("update")
+        if choice == "install":
+            if self.store.changed_keys():
+                self.push_screen(
+                    ConfirmQuit(dirty=True, running=False), self._on_update_save
+                )
+            else:
+                self._start_update()
+        elif choice in ("skip", "never"):
+            if choice == "skip":
+                saved = prefs.save_value("skip_update", self._release.version)
+                message = f"v{self._release.version} will not be offered again"
+            else:
+                saved = prefs.save_value("update_check", False)
+                message = f"Update checks are off; press {key} to check yourself"
+            if saved:
+                self.notify(message, timeout=6)
+            else:
+                self._update_problem("Cannot write configs/cui_prefs.json")
+
+    def _on_update_save(self, choice: str | None) -> None:
+        if choice == "discard" or (choice == "save" and self._save()):
+            self._start_update()
+
+    def _start_update(self) -> None:
+        self._update_cancel = threading.Event()
+        screen = UpdateProgress(self._release.version, self._update_cancel)
+        self.push_screen(screen)
+        self._thread(self._prepare_update, screen, self._release, self._update_cancel)
+
+    def _prepare_update(
+        self,
+        screen: UpdateProgress,
+        release: updater.Release,
+        cancel: threading.Event,
+    ) -> None:
+        last = -1
+
+        def progress(done: int, total: int) -> None:
+            nonlocal last
+            percent = done * 100 // total
+            if percent != last:
+                last = percent
+                text = f"Downloading {percent}% ({done >> 20} / {total >> 20} MB)"
+                self._from_thread(screen.show, text)
+
+        try:
+            archive = updater.download(release, self._root, progress, cancel)
+            self._from_thread(screen.show, "Unpacking ...")
+            new = updater.unpack(archive, self._root)
+            if cancel.is_set():
+                raise updater.UpdateCancelled("Update cancelled")
+        except Exception as exc:  # noqa: BLE001 - the dialog must never be left open
+            if not isinstance(exc, updater.UpdateBusy):
+                updater.discard(self._root)
+            message = str(exc) if isinstance(exc, updater.UpdateError) else repr(exc)
+            self._from_thread(self._update_failed, screen, message)
+            return
+        self._from_thread(self._update_ready, screen, new)
+
+    def _update_failed(self, screen: UpdateProgress, message: str) -> None:
+        screen.dismiss()
+        self._update_problem(message)
+
+    def _update_ready(self, screen: UpdateProgress, new: Path) -> None:
+        """Stop kcauto and leave; main() installs the update once the UI is gone."""
+        screen.show("Stopping kcauto ...")
+        self._spawn(self._stop_and_exit(new))
 
     # ------------------------------------------------------------------ #
     # quit
@@ -728,9 +982,9 @@ class KcautoCui(App):
     def _on_quit_choice(self, choice: str | None) -> None:
         if choice == "save":
             if self._save():
-                self._spawn(self._shutdown())
+                self._spawn(self._stop_and_exit())
         elif choice == "discard":
-            self._spawn(self._shutdown())
+            self._spawn(self._stop_and_exit())
 
     # ------------------------------------------------------------------ #
     # implementation

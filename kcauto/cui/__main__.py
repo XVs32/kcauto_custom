@@ -1,4 +1,5 @@
 """Usage: python kcauto/kcauto_cui.py [--config PATH] [--template PATH] [--lang CODE] [--show-keys] [--autostart] [--debug-output]
+       [--no-update-check] [--install-update ARCHIVE]
 
 Run from the kcauto_custom project root: the CUI starts kcauto from the current working
 directory (``./bin/kcauto_custom/kcauto_custom`` or ``python kcauto`` when running from source), like the old CUI.
@@ -14,7 +15,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import i18n, keymap, prefs
+from . import i18n, keymap, prefs, updater
 from .store import ConfigLoadError, ConfigStore
 
 DEFAULT_CONFIG = "configs/config_cui.json"
@@ -28,7 +29,52 @@ def _enter_project_root() -> None:
         os.chdir(Path(sys.executable).resolve().parent)
 
 
+def _wait_for_enter() -> None:
+    """A window opened by a double click closes with the program; let the user read the message first."""
+    if sys.stdin is not None and sys.stdin.isatty():
+        try:
+            input("\nPress Enter to close ")
+        except (EOFError, KeyboardInterrupt):
+            pass
+
+
+def _install_update(root: Path, new: Path) -> int:
+    """Install the unpacked release and tell the user to start the CUI again."""
+    print("Installing the update, please do not close this window ...", flush=True)
+    try:
+        plan = updater.make_plan(root, new)
+        updater.install(root, new, plan)
+    except (updater.UpdateError, OSError) as exc:
+        updater.discard(root)
+        print(f"\n{exc}", file=sys.stderr)
+        return 1
+    for line in updater.result_lines(plan):
+        print(line)
+    rule = "=" * 62
+    print(
+        f"\n{rule}\n  kcauto_custom was updated to v{plan.new_version}\n"
+        f"  It does NOT restart by itself: please start kcauto_cui again.\n{rule}"
+    )
+    return 0
+
+
+def _install_archive(root: Path, archive: Path) -> int:
+    if not updater.is_packaged():
+        print("Only the packaged build can be updated; run git pull", file=sys.stderr)
+        return 2
+    try:
+        updater.begin(root)
+        new = updater.unpack(archive, root)
+    except updater.UpdateError as exc:
+        if not isinstance(exc, updater.UpdateBusy):
+            updater.discard(root)
+        print(exc, file=sys.stderr)
+        return 1
+    return _install_update(root, new)
+
+
 def main(argv: list[str] | None = None) -> int:
+    started_in = Path.cwd()
     _enter_project_root()
     parser = argparse.ArgumentParser(
         prog="kcauto_cui", description="kcauto_custom config editor and console"
@@ -71,6 +117,17 @@ def main(argv: list[str] | None = None) -> int:
         help="start in debug mode: kcauto is started with --debug-output "
         "(also remembered from the dashboard toggle)",
     )
+    parser.add_argument(
+        "--no-update-check",
+        action="store_true",
+        help="do not look for a new release on start-up "
+        '(permanently: "update_check": false in configs/cui_prefs.json)',
+    )
+    parser.add_argument(
+        "--install-update",
+        metavar="ARCHIVE",
+        help="install a downloaded release archive over this installation and exit",
+    )
     args = parser.parse_args(argv)
     if i18n.SWITCHING_ENABLED and args.lang and i18n.normalize(args.lang) is None:
         print(
@@ -86,6 +143,19 @@ def main(argv: list[str] | None = None) -> int:
         for problem in keys.problems:
             print(f"warning: {problem}", file=sys.stderr)
         return 0
+
+    root = Path.cwd()
+    notes: tuple[str, ...] = ()
+    if updater.is_packaged():
+        try:
+            if updater.recover(root):
+                notes = ("The last update was interrupted; the old version is back",)
+        except updater.UpdateError as exc:
+            print(exc, file=sys.stderr)
+            _wait_for_enter()
+            return 4
+    if args.install_update:
+        return _install_archive(root, started_in / args.install_update)
 
     try:
         store = ConfigStore(args.config, args.template)
@@ -105,8 +175,18 @@ def main(argv: list[str] | None = None) -> int:
 
     debug = args.debug_output or prefs.load_bool("debug")
     runner = Runner(cwd=os.getcwd(), config_name=Path(args.config).stem, debug=debug)
-    KcautoCui(store, runner, autostart=args.autostart).run()
-    return 0
+    new = KcautoCui(
+        store,
+        runner,
+        autostart=args.autostart,
+        update_check=not args.no_update_check and prefs.load_bool("update_check", True),
+        notes=notes,
+    ).run()
+    if new is None:
+        return 0
+    code = _install_update(root, new)
+    _wait_for_enter()
+    return code
 
 
 if __name__ == "__main__":
