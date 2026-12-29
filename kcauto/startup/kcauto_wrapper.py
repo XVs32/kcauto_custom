@@ -4,7 +4,7 @@ from time import sleep
 
 import startup.kcauto as _
 import args.args_core as arg
-from constants import LOOP_BREAK_SECONDS
+import config.config_core as cfg
 from util.exceptions import ApiException, Catbomb201Exception, ChromeCrashException
 from util.logger import Log
 from util.recovery import Recovery
@@ -39,7 +39,7 @@ def kcauto_main():
                     _.kcauto.check_end_loop_at_port()
                     _.kcauto.print_stats()
                 _.kcauto.run_scheduler()
-                sleep(LOOP_BREAK_SECONDS)
+                sleep(cfg.config.system["kca.loop_interval"])
         except FindFailed:
             Log.log_error("FindFailed stacktrace:")
             print(traceback.format_exc())

@@ -468,6 +468,35 @@ Controls event map reset behavior for farming.
 
 ---
 
+## System Config (advanced)
+
+Settings that normally never need a change live in their own file, `configs/system_config.json`.  
+kcauto_custom creates it on the first run, and the CUI does not show it.  
+If you are not sure what a setting does, leave it alone.
+
+- Changes are picked up while kcauto_custom is running.
+- An invalid value stops kcauto_custom at startup. While it is running, the previous config stays in use.
+- Delete the file to get the default values back.
+- A `[min, max]` setting picks a random value in that range each time.
+
+| Setting | Default | Range | Description |
+|---|---|---|---|
+| `api.timeout` | `30` | 1-600 | Seconds to wait for a response from the game, unless the step has its own limit. |
+| `expedition.active_interval` | `1` | 1-1440 | Minutes between checks that `active` expedition mode assumes when it ranks expeditions. |
+| `expedition.passive_interval` | `180` | 1-1440 | The same for `passive` mode. |
+| `expedition.overnight_interval` | `600` | 1-1440 | The same for `overnight` mode. |
+| `expedition.switch_fail_cooldown` | `15` | 0-1440 | Minutes to pause expeditions after a failed ship switch in `auto` mode. |
+| `fleet_switcher.retry` | `2` | 1-10 | Total number of tries to switch a fleet when the equipment check fails. |
+| `kca.operation_delay` | `[0.3, 0.7]` | 0-60 | `[min, max]` seconds of the default pause around clicks and other actions. |
+| `kca.wait_timeout` | `30` | 1-600 | Seconds to wait for an image to appear or disappear, unless the step has its own limit. |
+| `kca.click_timeout` | `10` | 1-600 | Seconds to wait for an image before clicking it, unless the step has its own limit. |
+| `kca.loop_interval` | `20` | 0-600 | Seconds to rest between two main loops. |
+| `log.keep_days` | `30` | 1-36500 | Days to keep the files in `log/`. Older ones are removed at startup. |
+| `quest.reset_delay` | `[1, 5]` | 0-59 | `[min, max]` minutes after 05:00 JST to handle the daily quest reset. |
+| `scheduler.random_delay` | `[0, 15]` | 0-1440 | `[min, max]` minutes added to the time based scheduler rules. |
+
+---
+
 ## Best Practices
 
 1. **Start Simple**: Begin with basic configurations and gradually add complexity

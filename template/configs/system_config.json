@@ -1,0 +1,24 @@
+{
+  "api.timeout": 30,
+  "expedition.active_interval": 1,
+  "expedition.overnight_interval": 600,
+  "expedition.passive_interval": 180,
+  "expedition.switch_fail_cooldown": 15,
+  "fleet_switcher.retry": 2,
+  "kca.click_timeout": 10,
+  "kca.loop_interval": 20,
+  "kca.operation_delay": [
+    0.3,
+    0.7
+  ],
+  "kca.wait_timeout": 30,
+  "log.keep_days": 30,
+  "quest.reset_delay": [
+    1,
+    5
+  ],
+  "scheduler.random_delay": [
+    0,
+    15
+  ]
+}

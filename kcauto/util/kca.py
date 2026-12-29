@@ -24,7 +24,6 @@ from constants import (
     POI_URL_POSTFIX,
     EXACT,
     DEFAULT,
-    SLEEP_MODIFIER,
 )
 from kca_enums.interaction_modes import InteractionModeEnum
 from kca_enums.actions import ActionEnum
@@ -320,25 +319,28 @@ class Kca(object):
         r = coordinate_system.coor.get_region(region)
         return r.exists(self._create_asset_path(asset), similarity, cached)
 
-    def wait(self, region, asset, wait=30, similarity=DEFAULT):
+    def wait(self, region, asset, wait=None, similarity=DEFAULT):
         """Wrapper method for waiting for an asset to exist on-screen.
 
         Args:
             region (Region, Match, str): Region/Match object or pre-defined
                 region key.
             asset (str): kcauto-style asset path.
-            wait (int): seconds to wait for asset to appear. Defaults to 30.
+            wait (int): seconds to wait for asset to appear. Defaults to
+                kca.wait_timeout of the system config.
             similarity (float, optional): minimum similarity score. Defaults to
                 DEFAULT.
 
         Returns:
             Match: Match instance of best asset match.
         """
+        if wait is None:
+            wait = cfg.config.system["kca.wait_timeout"]
         r = coordinate_system.coor.get_region(region)
         r.SCAN_RATE = 0.5  # slow down SCAN_RATE to 0.5 for lower CPU usage
         return r.wait(self._create_asset_path(asset), wait, similarity)
 
-    def wait_vanish(self, region, asset, wait=30, similiarity=DEFAULT):
+    def wait_vanish(self, region, asset, wait=None, similiarity=DEFAULT):
         """Wrapper method for waiting for an asset to no longer exist
         on-screen.
 
@@ -346,13 +348,16 @@ class Kca(object):
             region (Region, Match, str): Region/Match object or pre-defined
                 region key.
             asset (str): kcauto-style asset path.
-            wait (int): seconds to wait for asset to disappear. Defaults to 30.
+            wait (int): seconds to wait for asset to disappear. Defaults to
+                kca.wait_timeout of the system config.
             similarity (float, optional): minimum similarity score. Defaults to
                 DEFAULT.
 
         Returns:
             bool: True when asset no longer exists on-screen.
         """
+        if wait is None:
+            wait = cfg.config.system["kca.wait_timeout"]
         r = coordinate_system.coor.get_region(region)
         r.SCAN_RATE = 0.5  # slow down SCAN_RATE to 0.5 for lower CPU usage
         return r.wait_vanish(self._create_asset_path(asset), wait, similiarity)
@@ -446,7 +451,7 @@ class Kca(object):
         except FindFailed:
             return False
 
-    def wait_and_click(self, region, asset, wait=10, similarity=DEFAULT):
+    def wait_and_click(self, region, asset, wait=None, similarity=DEFAULT):
         """Helper method that waits for an asset match to show up in a region
         and then click it.
 
@@ -454,10 +459,13 @@ class Kca(object):
             region (Region, Match, str): Region/Match object or pre-defined
                 region key.
             asset (str): kcauto-style asset path.
-            wait (int): seconds to wait for asset to appear. Defaults to 30.
+            wait (int): seconds to wait for asset to appear. Defaults to
+                kca.click_timeout of the system config.
             similarity (float, optional): minimum similarity score. Defaults to
                 DEFAULT.
         """
+        if wait is None:
+            wait = cfg.config.system["kca.click_timeout"]
         r = coordinate_system.coor.get_region(region)
         r.SCAN_RATE = 0.5  # slow down SCAN_RATE to 0.5 for lower CPU usage
         match = r.wait(self._create_asset_path(asset), wait, similarity)
@@ -535,8 +543,7 @@ class Kca(object):
     def sleep(self, base=None, flex=None):
         """Helper method for sleeping the script. Adds in random variance to
         the time slept. If no parameters are passed the sleep length will be
-        between 0.3 and 0.7 seconds. The sleep time is further influenced by
-        the SLEEP_MODIFIER.
+        in the kca.operation_delay range of the system config.
 
         Args:
             base (int/float, optional): base number of seconds to sleep.
@@ -545,10 +552,10 @@ class Kca(object):
                 the base sleep length. Defaults to None.
         """
         if base is None:
-            sleep(uniform(0.3, 0.7) + SLEEP_MODIFIER)
+            sleep(uniform(*cfg.config.system["kca.operation_delay"]))
         else:
             flex = base if flex is None else flex
-            sleep(uniform(base, base + flex) + SLEEP_MODIFIER)
+            sleep(uniform(base, base + flex))
 
     def receive_expedition(self):
 
@@ -762,7 +769,9 @@ class Kca(object):
                         )
                         resolved = True
                         break
-                    Log.log_debug_2(f"{tag} expedition candidate {cand!r} not recognised")
+                    Log.log_debug_2(
+                        f"{tag} expedition candidate {cand!r} not recognised"
+                    )
                 if not resolved:
                     Log.log_debug_1(
                         f"{tag} key={key!r}: no expedition resolved from {candidates}"
@@ -789,7 +798,9 @@ class Kca(object):
                 # sortie: map id comes from the key suffix ("12", "16", "722", "5-4"),
                 # then the description ("1-2 S"), then goal `maparea` ([61] -> "61").
                 map_suffix = (
-                    key_suffix if key_suffix and re.fullmatch(r"[\d-]+", key_suffix) else None
+                    key_suffix
+                    if key_suffix and re.fullmatch(r"[\d-]+", key_suffix)
+                    else None
                 )
                 # description like "1-2 S" -> "1-2" (only if it looks like a map)
                 desc_map = desc.split(" ")[0] if desc and "-" in desc else None
@@ -820,7 +831,12 @@ class Kca(object):
                         continue
 
                 if not raw_nums and key.split("@", 1)[0] in (
-                    "battle", "battle_win", "battle_rank_s", "battle_boss", "battle_boss_win", "sally"
+                    "battle",
+                    "battle_win",
+                    "battle_rank_s",
+                    "battle_boss",
+                    "battle_boss_win",
+                    "sally",
                 ):
                     # e.g. quests 201/210/214/216: "sortie N times" on any map.
                     Log.log_debug_1(
@@ -840,7 +856,9 @@ class Kca(object):
                     try:
                         mapped_enum = self.string_to_mapenum(raw_num)
                     except Exception as e:
-                        Log.log_warn(f"{tag} key={key!r}: map parse failed for {raw_num!r}: {e}")
+                        Log.log_warn(
+                            f"{tag} key={key!r}: map parse failed for {raw_num!r}: {e}"
+                        )
                         continue
                     if mapped_enum:
                         action[mapped_enum] = remaining

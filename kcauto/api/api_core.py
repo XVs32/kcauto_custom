@@ -11,6 +11,7 @@ import api.api_listener as api_listener
 import args.args_core as arg
 import combat.combat_core as com
 import combat.lbas_core as lbas
+import config.config_core as cfg
 import expedition.expedition_core as exp
 import ships.equipment_core as equ
 from ships.equipment import Equipment as Equipment
@@ -66,15 +67,18 @@ class ApiWrapper(object):
         target_apis={KCSAPIEnum.ANY},
         process_all=True,
         needed_all=True,
-        timeout=30,
+        timeout=None,
     ):
         """
         Args: target_apis (set of KCSAPIEnum): Set of API endpoints to wait for. Use KCSAPIEnum.ANY to wait for any API, or KCSAPIEnum.NONE to skip waiting and return immediately. Default is KCSAPIEnum.ANY.
             process_all (bool): Whether to process all API messages received during the wait period (True) or just the first message for each target API (False). Default is True.
-            timeout (int): Maximum time in seconds to wait for the target API payload(s). Default is 30 seconds.
+            timeout (int): Maximum time in seconds to wait for the target API payload(s). Default is api.timeout of the system config.
         """
         if KCSAPIEnum.NONE in target_apis:
             return {}
+
+        if timeout is None:
+            timeout = cfg.config.system["api.timeout"]
 
         self._update_from_api_call_id += 1
         call_id = self._update_from_api_call_id

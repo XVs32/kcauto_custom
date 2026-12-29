@@ -15,7 +15,6 @@ from constants import (
     API_URL,
     EXACT,
     DEFAULT,
-    SLEEP_MODIFIER,
 )
 
 
