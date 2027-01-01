@@ -30,8 +30,8 @@ QUEST_FILE = ROOT / "template/data/quests/quests.json"
 MAP_ENUM_FILE = ROOT / "data/combat/map_enum.json"
 MAP_DIR = ROOT / "data/combat"
 
-# Goal nodes that are not marked as boss in data/combat/<map>.json
-GOAL_NODES = {"1-6": ["N"], "7-1": ["K"]}
+# 1-6 has no boss: its goal is the last node
+GOAL_NODES = {"1-6": "N"}
 
 TIMES = ["once", "twice", "three", "four", "five", "six", "seven", "eight", "nine"]
 # "A1" -> 100, "5" -> 5
@@ -68,14 +68,13 @@ def read_maps(desc):
 
 
 def with_boss_node(name):
-    """'2-4' -> ['2-4-P'], '7-2' -> ['7-2-G', '7-2-M']; a map with a node is kept."""
+    """'2-4' -> '2-4-P', '7-2' -> '7-2-M' (the last boss); a map with a node is kept."""
     if name.count("-") > 1:
-        return [name]
-    nodes = GOAL_NODES.get(name)
-    if nodes is None:
-        data = json.loads((MAP_DIR / f"{name}.json").read_text(encoding="utf-8"))
-        nodes = [n for n, v in data["nodes"].items() if "boss" in v.get("types", [])]
-    return [f"{name}-{node}" for node in nodes] or [name]
+        return name
+    if name in GOAL_NODES:
+        return f"{name}-{GOAL_NODES[name]}"
+    nodes = json.loads((MAP_DIR / f"{name}.json").read_text(encoding="utf-8"))["nodes"]
+    return f"{name}-{max(n for n in nodes if 'boss' in nodes[n].get('types', []))}"
 
 
 def read_expeditions(desc):
@@ -106,9 +105,7 @@ def build_entry(quest_id, text):
         if not maps:
             return None
         entry["recommended_map"] = [f"{code}-{m}" for m in maps for _ in range(maps[m])]
-        entry["map_context"] = [
-            {"name": f"B-{node}"} for m in maps for node in with_boss_node(m)
-        ]
+        entry["map_context"] = [{"name": f"B-{with_boss_node(m)}"} for m in maps]
         entry["intervals"] = [sum(maps.values()), 0, 0]
     elif category == "C":
         wins = re.search(r"secure (\d+)", desc, re.IGNORECASE)
@@ -153,16 +150,19 @@ def add_quests(quests, kc3, codes):
 
 
 def update_map_enum(map_enum, quests, changed):
-    """Make the quest maps in `map_enum` match the changed quests; an id reuse drops a quest too."""
+    """Make the quest maps in `map_enum` match the changed quests.
+
+    Only maps of time-limited quests are ever removed.
+    """
     for key, value in list(map_enum.items()):
-        if value.split("-")[0] in changed:
+        if value[0].isdigit() and value.split("-")[0] in changed:
             del map_enum[key]
     for code in changed:
         for value in quests.get(code, {}).get("recommended_map", []):
             quest, name = value.split("-", 1)
             if quest[0].isdigit():
                 map_enum[f"W{name}-{quest}"] = value
-            elif quest != "B":
+            elif quest != "B" and value not in map_enum.values():
                 map_enum[f"W{name.replace('-', '_')}_{quest}"] = value
 
 

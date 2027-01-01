@@ -68,10 +68,12 @@ class AddQuestTest(unittest.TestCase):
 
     def test_default_node_is_the_boss_node(self):
         for name, nodes in {
-            "2-4": ["2-4-P"],
-            "7-1": ["7-1-K"],
-            "7-2": ["7-2-G", "7-2-M"],
-            "7-5-T": ["7-5-T"],
+            "2-4": "2-4-P",
+            "7-1": "7-1-K",
+            "1-6": "1-6-N",
+            "5-6": "5-6-Z",
+            "7-2": "7-2-M",
+            "7-5-Q": "7-5-Q",
         }.items():
             self.assertEqual(add_quest.with_boss_node(name), nodes)
 
@@ -90,6 +92,11 @@ class AddQuestTest(unittest.TestCase):
                 "W7_2_M_By15": "By15-7-2-M",
             },
         )
+
+    def test_remove_keeps_general_maps(self):
+        enum = {"W1_1": "B-1-1", "W5_1_By15": "By15-5-1", "W1-1-2611B1": "2611B1-1-1"}
+        add_quest.update_map_enum(enum, {}, ["By15", "B", "2611B1"])
+        self.assertEqual(enum, {"W1_1": "B-1-1", "W5_1_By15": "By15-5-1"})
 
     def test_pvp(self):
         desc = "Secure 4 A-Rank+ victories in Exercises using 3 DE."
