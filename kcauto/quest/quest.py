@@ -8,6 +8,30 @@ from kca_enums.quest_progress_flag import QuestProgressFlagEnum
 from kca_enums.sorite_rank import SortieRankEnum
 
 
+def add_unlisted_quests(listed: list[str], catalog, category: str) -> list[str]:
+    """Add the quests of a category that the priority list does not mention.
+
+    Time-limited quests go behind the time-limited quests at the start of the list, the others
+    go to the end.
+
+    Args:
+        listed (list[str]): quest names of a priority file, most important first.
+        catalog (Iterable[str]): all quest names of quests.json.
+        category (str): "B" (sortie), "C" (PvP) or "D" (expedition).
+    """
+    unlisted = [
+        name
+        for name in catalog
+        if name not in listed and name.lstrip("0123456789").startswith(category)
+    ]
+    time_limited = [name for name in unlisted if name[0].isdigit()]
+    others = [name for name in unlisted if not name[0].isdigit()]
+    start = 0
+    while start < len(listed) and listed[start][0].isdigit():
+        start += 1
+    return listed[:start] + time_limited + listed[start:] + others
+
+
 class Quest(object):
     name: str | None = None
     quest_id: int | None = None
@@ -22,8 +46,7 @@ class Quest(object):
 
     def __init__(self, name=None, quest_id=None, api_data=None):
 
-        if Quest.static_data == {}:
-            Quest.static_data = load_user_json("data|quests|quests.json")
+        Quest.load_static_data()
 
         if api_data is not None:
             quest_id = api_data.get("api_no", None)
@@ -47,6 +70,12 @@ class Quest(object):
             self.progress_flag = QuestProgressFlagEnum.NONE
             self.category = self._get_category_from_static_data()
             self.quest_type = self._get_type_from_static_data()
+
+    @classmethod
+    def load_static_data(cls):
+        if Quest.static_data == {}:
+            Quest.static_data = load_user_json("data|quests|quests.json")
+        return Quest.static_data
 
     @property
     def intervals(self):
@@ -96,10 +125,16 @@ class Quest(object):
         return None
 
     def _get_name(self, quest_id):
-        for quest_name in Quest.static_data:
-            if Quest.static_data[quest_name]["id"] == quest_id:
-                return quest_name
-        return None
+        names = [
+            name for name, data in Quest.static_data.items() if data["id"] == quest_id
+        ]
+        # The game reuses the ids of finished time-limited quests, and a user's quests.json may
+        # still have the old quest: take the newest one
+        return max(
+            names,
+            key=lambda name: int(name[:4]) if name[:4].isdigit() else 0,
+            default=None,
+        )
 
     def is_kcauto_support_quest(self):
         """Check if the quest is a KC-Auto supported quest."""

@@ -22,7 +22,7 @@ from kca_enums.ship_types import ShipTypeEnum
 from kca_enums.ship_class import ShipClassEnum
 from kca_enums.sorite_rank import SortieRankEnum
 from kca_enums.maps import MapEnum
-from quest.quest import Quest
+from quest.quest import Quest, add_unlisted_quests
 from fleet.fleet import Fleet
 from util.core_base import CoreBase
 from util.template_file import load_user_json
@@ -89,22 +89,19 @@ class QuestCore(CoreBase):
         self.quest_priority_library[CONTEXT_FACTORY] = []
 
         Log.log_msg("Loading Quest priority data.")
-        quest_priority = load_user_json("data|quests|sorite_quest_priority.json")
-        for quest_type in quest_priority:
-            for quest_name in quest_priority[quest_type]:
-                self.quest_priority_library[CONTEXT_SORTIE].append(Quest(quest_name))
-
-        quest_priority = load_user_json("data|quests|expedition_quest_priority.json")
-        for quest_type in quest_priority:
-            for quest_name in quest_priority[quest_type]:
-                self.quest_priority_library[CONTEXT_EXPEDITION].append(
-                    Quest(quest_name)
+        for context, file_name, category in (
+            (CONTEXT_SORTIE, "sorite_quest_priority.json", "B"),
+            (CONTEXT_EXPEDITION, "expedition_quest_priority.json", "D"),
+            (CONTEXT_PVP, "pvp_quest_priority.json", "C"),
+        ):
+            quest_priority = load_user_json(f"data|quests|{file_name}")
+            listed = [name for names in quest_priority.values() for name in names]
+            self.quest_priority_library[context] = [
+                Quest(name)
+                for name in add_unlisted_quests(
+                    listed, Quest.load_static_data(), category
                 )
-
-        quest_priority = load_user_json("data|quests|pvp_quest_priority.json")
-        for quest_type in quest_priority:
-            for quest_name in quest_priority[quest_type]:
-                self.quest_priority_library[CONTEXT_PVP].append(Quest(quest_name))
+            ]
 
     def need_to_check(self, context):
         if datetime.now() > self.quest_reset_time:

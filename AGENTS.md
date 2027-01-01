@@ -93,7 +93,8 @@ python kcauto --help                                 # argparse only; does not s
 
 Event maps, seasonal quests and Noro6 equipment updates are frequent, routine changes. Follow the
 step-by-step appendices in `wiki/docs/Ch99.1.md` (event map support), `Ch99.2.md` (limited-time
-quests) and `Ch99.3.md` (Noro6 equipment update). A new map usually touches `data/combat/<map>.json`,
+quests) and `Ch99.3.md` (Noro6 equipment update). Add quests with `tool/quest/add_quest.py`, not by
+hand. A new map usually touches `data/combat/<map>.json`,
 `data/combat/map_enum.json`, `kca_enums/maps.py`, assets under `assets/combat/`, and the CUI's map
 lists (`MAP_COUNTS` / `EVENT_MAPS` in `kcauto/cui/editor/model.py`).
 
