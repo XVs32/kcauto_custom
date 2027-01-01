@@ -7,8 +7,11 @@ Run `tool/quest/update_kc3_quests_en.py` first to get the latest texts.
 
 Usage:
     python3 tool/quest/add_quest.py 2701B1 2701C1     # these quests
-    python3 tool/quest/add_quest.py 2701              # every sortie/PvP/expedition quest of 2701
+    python3 tool/quest/add_quest.py 2701              # all repeat quests of 2701
     python3 tool/quest/add_quest.py --remove 2611     # remove them again
+
+Only repeat sortie/PvP/expedition quests are added. One-time quests are skipped: their KC3 name
+does not start with Daily, Weekly, Monthly, Quarterly or Annual.
 
 Always compare the printed KC3 text with the printed entry. The fleet is not read from the text:
 add `fleet_composition` by hand if you want it. It is kept when the quest is updated.
@@ -32,6 +35,9 @@ MAP_DIR = ROOT / "data/combat"
 
 # 1-6 has no boss: its goal is the last node
 GOAL_NODES = {"1-6": "N"}
+
+# The KC3 name of a repeat quest starts with one of these
+PERIODS = ("daily", "weekly", "monthly", "quarterly", "annual")
 
 TIMES = ["once", "twice", "three", "four", "five", "six", "seven", "eight", "nine"]
 # "A1" -> 100, "5" -> 5
@@ -91,10 +97,16 @@ def read_expeditions(desc):
     return ids, total
 
 
+def read_period(name):
+    """'Weekly [Halloween] ...' -> 'weekly', None for a one-time quest."""
+    word = name.split(" ")[0].lower()
+    return word if word in PERIODS else None
+
+
 def build_entry(quest_id, text):
     """Make the quests.json entry of a KC3 quest, or None when its text is not understood."""
     code, desc = text["code"], text["desc"]
-    period = text["name"].split(" ")[0].lower()
+    period = read_period(text["name"])
     entry = {
         "id": int(quest_id),
         "type": period if period in ("daily", "weekly", "monthly") else "other",
@@ -134,6 +146,9 @@ def add_quests(quests, kc3, codes):
     added = []
     for code in select(codes, texts):
         quest_id, text = texts[code]
+        if read_period(text["name"]) is None:
+            print(f"\n{code} (#{quest_id}) {text['name']}\n  SKIPPED: one-time quest")
+            continue
         entry = build_entry(quest_id, text)
         print(f"\n{code} (#{quest_id}) {text['name']}\n  KC3: {text['desc']}")
         if entry is None:

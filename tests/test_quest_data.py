@@ -110,10 +110,19 @@ class AddQuestTest(unittest.TestCase):
         self.assertEqual(entry["expedition_context"], [3, 100, 102, 7])
         self.assertEqual(entry["intervals"], [0, 0, 5])
 
+    def test_period(self):
+        for name, period in {
+            "Weekly [Halloween] Test": "weekly",
+            "Annual Test - May": "annual",
+            "[Hinamatsuri] Weekly EOs": None,
+        }.items():
+            self.assertEqual(add_quest.read_period(name), period)
+
     def test_add_replaces_reused_id_and_keeps_fleet(self):
         kc3 = {
             "381": text("2611C1", "Secure 3 victories in Exercises."),
             "866": text("2611B1", "Have 8 Saury in your inventory."),
+            "867": text("2611C2", "Secure 3 victories in Exercises.", "[Saury] Test"),
         }
         quests = {"2508C1": {"id": 381}, "2611C1": {"id": 1, "fleet_composition": {}}}
         with redirect_stdout(io.StringIO()):
