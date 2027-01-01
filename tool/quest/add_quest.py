@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Add, update or remove quests in `template/data/quests/quests.json`, using the KC3 quest texts.
 
+The maps of the quests are added to or removed from `data/combat/map_enum.json` as well.
+
 Run `tool/quest/update_kc3_quests_en.py` first to get the latest texts.
 
 Usage:
@@ -25,6 +27,11 @@ from kca_enums.expeditions import ExpeditionEnum  # noqa: E402
 
 KC3_FILE = ROOT / "data/quests/kc3_quests_en.json"
 QUEST_FILE = ROOT / "template/data/quests/quests.json"
+MAP_ENUM_FILE = ROOT / "data/combat/map_enum.json"
+MAP_DIR = ROOT / "data/combat"
+
+# Goal nodes that are not marked as boss in data/combat/<map>.json
+GOAL_NODES = {"1-6": ["N"], "7-1": ["K"]}
 
 TIMES = ["once", "twice", "three", "four", "five", "six", "seven", "eight", "nine"]
 # "A1" -> 100, "5" -> 5
@@ -60,6 +67,17 @@ def read_maps(desc):
     return counts
 
 
+def with_boss_node(name):
+    """'2-4' -> ['2-4-P'], '7-2' -> ['7-2-G', '7-2-M']; a map with a node is kept."""
+    if name.count("-") > 1:
+        return [name]
+    nodes = GOAL_NODES.get(name)
+    if nodes is None:
+        data = json.loads((MAP_DIR / f"{name}.json").read_text(encoding="utf-8"))
+        nodes = [n for n, v in data["nodes"].items() if "boss" in v.get("types", [])]
+    return [f"{name}-{node}" for node in nodes] or [name]
+
+
 def read_expeditions(desc):
     """(expedition ids, needed expeditions)"""
     ids, total = [], 0
@@ -88,7 +106,9 @@ def build_entry(quest_id, text):
         if not maps:
             return None
         entry["recommended_map"] = [f"{code}-{m}" for m in maps for _ in range(maps[m])]
-        entry["map_context"] = [{"name": f"B-{m}"} for m in maps]
+        entry["map_context"] = [
+            {"name": f"B-{node}"} for m in maps for node in with_boss_node(m)
+        ]
         entry["intervals"] = [sum(maps.values()), 0, 0]
     elif category == "C":
         wins = re.search(r"secure (\d+)", desc, re.IGNORECASE)
@@ -132,6 +152,24 @@ def add_quests(quests, kc3, codes):
     return added
 
 
+def update_map_enum(map_enum, quests, changed):
+    """Make the quest maps in `map_enum` match the changed quests; an id reuse drops a quest too."""
+    for key, value in list(map_enum.items()):
+        if value.split("-")[0] in changed:
+            del map_enum[key]
+    for code in changed:
+        for value in quests.get(code, {}).get("recommended_map", []):
+            quest, name = value.split("-", 1)
+            if quest[0].isdigit():
+                map_enum[f"W{name}-{quest}"] = value
+            elif quest != "B":
+                map_enum[f"W{name.replace('-', '_')}_{quest}"] = value
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("codes", nargs="+", help="quest (2701B1) or year-month (2701)")
@@ -139,6 +177,7 @@ def main():
     args = parser.parse_args()
 
     quests = json.loads(QUEST_FILE.read_text(encoding="utf-8"))
+    before = set(quests)
     if args.remove:
         changed = select(args.codes, quests)
         for name in changed:
@@ -149,9 +188,11 @@ def main():
 
     if not changed:
         sys.exit("Nothing changed: no usable quest found for " + " ".join(args.codes))
-    QUEST_FILE.write_text(
-        json.dumps(quests, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    map_enum = json.loads(MAP_ENUM_FILE.read_text(encoding="utf-8"))
+    replaced = before - set(quests) - set(changed)
+    update_map_enum(map_enum, quests, [*changed, *replaced])
+    write_json(QUEST_FILE, quests)
+    write_json(MAP_ENUM_FILE, map_enum)
     print(f"\n{'Removed' if args.remove else 'Added'}: {' '.join(changed)}")
 
 

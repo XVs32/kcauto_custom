@@ -58,11 +58,36 @@ class AddQuestTest(unittest.TestCase):
                     "2604B7-1-6-N",
                 ],
                 "map_context": [
-                    {"name": "B-1-3"},
+                    {"name": "B-1-3-J"},
                     {"name": "B-7-2-M"},
                     {"name": "B-1-6-N"},
                 ],
                 "intervals": [5, 0, 0],
+            },
+        )
+
+    def test_default_node_is_the_boss_node(self):
+        for name, nodes in {
+            "2-4": ["2-4-P"],
+            "7-1": ["7-1-K"],
+            "7-2": ["7-2-G", "7-2-M"],
+            "7-5-T": ["7-5-T"],
+        }.items():
+            self.assertEqual(add_quest.with_boss_node(name), nodes)
+
+    def test_map_enum_follows_the_quests(self):
+        enum = {"W2_4": "B-2-4", "W1-1-2611B1": "2611B1-1-1"}
+        quests = {
+            "2701B1": {"recommended_map": ["2701B1-1-2", "2701B1-1-2"]},
+            "By15": {"recommended_map": ["By15-7-2-M"]},
+        }
+        add_quest.update_map_enum(enum, quests, ["2701B1", "By15", "2611B1"])
+        self.assertEqual(
+            enum,
+            {
+                "W2_4": "B-2-4",
+                "W1-2-2701B1": "2701B1-1-2",
+                "W7_2_M_By15": "By15-7-2-M",
             },
         )
 

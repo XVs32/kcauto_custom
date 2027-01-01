@@ -165,7 +165,7 @@ class MapEnum(EnumBase):
 
             member = cls._register_member(_derive_name(value), value)
 
-        Log.log_debug_1(
+        Log.log_error(
             f"MapEnum: '{value}' not in map_enum.json, added as {member.name}."
         )
         cls._persist(member.name, value)
